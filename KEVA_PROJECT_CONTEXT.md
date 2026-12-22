@@ -42,8 +42,8 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 | **Database & ORM** | **PostgreSQL + Prisma 7.10.1** | **Configured** via [prisma.config.ts](file:///c:/Users/ayeba/Desktop/keva-hotel/prisma.config.ts), `@prisma/adapter-pg` + `pg`, generated client in `src/generated/prisma`, and singleton in [src/lib/prisma.ts](file:///c:/Users/ayeba/Desktop/keva-hotel/src/lib/prisma.ts). Initial catalog schema in [prisma/schema.prisma](file:///c:/Users/ayeba/Desktop/keva-hotel/prisma/schema.prisma) (`RoomCategory`, `Room`, `Amenity`, `RoomCategoryAmenity`, `ConferenceSpace`, `Offer`). Execute queries only on the server (never pass raw `PrismaPromise` directly to React 19 client `use()`). |
 | **Validation** | **Zod** | Proposed. Single schema source for form inputs, API payloads, Server Actions, and environment variables. |
 | **Backend API** | **Next.js Route Handlers & Server Actions** | Proposed. Server Actions for UI mutations/forms; Route Handlers (`src/app/api/*`) for webhooks, availability queries, and external callbacks. |
-| **Authentication** | **Auth.js (`next-auth@beta` / v5) or Better Auth** | Proposed. *Compatibility note*: `next-auth` v5 remains under `@beta` and project stewardship transitioned toward Better Auth; verify React 19 / Next.js 16 peer compatibility before installing. Enforce auth checks in Data Access Layer / Server Actions / Route Handlers—never rely solely on `proxy.ts`. |
-| **Testing** | **Vitest** (unit/integration) + **Playwright** (E2E) | Proposed. Next.js 16 also includes `next/experimental/testmode` with Playwright default. |
+| **Authentication** | **Better Auth `^1.7.31`** | Selected. Its maintained email/password and database-session support, first-party Prisma 7 adapter, and published peer support for Next.js 16 / React 19 fit this stack. Auth.js remains a solid general session framework, but its Credentials provider leaves password verification and much of this flow to the application. |
+| **Testing** | **Vitest** (unit/integration) + **Playwright** (E2E) | Vitest is installed for authentication/authorization tests. Playwright remains proposed for future booking and admin E2E coverage. |
 | **Linting** | `eslint@^9` + `eslint-config-next@16.2.9` | **Configured** via flat config ([eslint.config.mjs](file:///c:/Users/ayeba/Desktop/keva-hotel/eslint.config.mjs)) using `core-web-vitals` + `typescript` presets and `"lint": "eslint ."` in `package.json`. |
 
 ### 2.3 Unresolved Questions & Pending Decisions
@@ -66,25 +66,34 @@ These items must be confirmed by stakeholders before or during early implementat
 
 ```text
 keva-hotel/
-├── .env.example                    # Placeholder env vars (DATABASE_URL, PG_POOL_MAX)
+├── .env.example                    # Placeholder env vars (PostgreSQL, Prisma, Better Auth)
+├── docker-compose.yml              # Local PostgreSQL 16 service + persistent volume
 ├── eslint.config.mjs               # ESLint v9 flat config (next core-web-vitals + typescript)
 ├── next.config.ts                  # Currently: { images: { unoptimized: true } }
-├── package.json                    # Scripts: dev, build, start, lint (eslint .)
+├── package.json                    # Scripts: dev, build, start, lint, test
 ├── postcss.config.mjs              # @tailwindcss/postcss
 ├── prisma.config.ts                # Prisma 7 CLI config (schema, migrations, DATABASE_URL)
 ├── tsconfig.json                   # strict: true, @/* -> ./src/*
 ├── prisma/
+│   ├── migrations/                 # Catalog and authentication migrations
 │   └── schema.prisma               # PostgreSQL catalog models (generated to src/generated/prisma)
 ├── public/images/                  # 30 .jpg files (16.18 MB total, all referenced)
 └── src/
     ├── generated/prisma/           # Generated Prisma 7 client (gitignored, ESLint-ignored)
     ├── lib/
-    │   └── prisma.ts               # Server-only PrismaPg + pg.Pool dev singleton
+    │   ├── prisma.ts               # Server-only PrismaPg + pg.Pool dev singleton
+    │   ├── auth.ts                 # Better Auth server configuration
+    │   ├── auth-client.ts          # Browser auth client
+    │   └── authz.ts                # Server-side identity and role guards
     ├── app/
     │   ├── globals.css             # @import "tailwindcss";
     │   ├── icon.svg                # Aurelia "A" SVG favicon (replace for Keva)
     │   ├── layout.tsx              # RootLayout: Fraunces + Inter fonts, Nav, <main>, Footer
     │   ├── page.tsx                # / (Home + #book BookingBar)
+    │   ├── api/auth/[...all]/route.ts # Better Auth Route Handler
+    │   ├── login/page.tsx          # Internal staff login
+    │   ├── admin/page.tsx          # ADMIN-protected foundation placeholder
+    │   ├── staff/page.tsx          # ADMIN/STAFF-protected foundation placeholder
     │   ├── rooms/page.tsx          # /rooms (4 hardcoded rooms)
     │   ├── amenities/page.tsx      # /amenities (5 hardcoded amenities)
     │   ├── gallery/page.tsx        # /gallery (16-tile grid)
@@ -158,3 +167,62 @@ keva-hotel/
 - **Integration Tests**: Availability queries, atomic reservation transactions (concurrent booking race conditions), and payment webhook idempotency.
 - **E2E Tests (Playwright)**: Availability search → room selection → checkout (Mobile Money / Card / Cash at hotel) → booking confirmation; contact enquiry submission; admin login and inventory/rate updates.
 - **Quality Gate**: Fix `npm run lint` (ESLint v9) and require `tsc --noEmit`, lint, and test suites to pass before merging feature phases.
+
+---
+
+## 6. Local PostgreSQL & Prisma Workflow
+
+- **Current Status**:
+  - **PostgreSQL**: Declared in `docker-compose.yml` with persistent volume `keva_hotel_pgdata`. Docker Desktop reported the engine paused during the authentication work; resume it before applying migrations or running database integration tests.
+  - **Migrations**: Existing catalog migration `20261222123956_init_catalog` is preserved. Authentication migration `20261222180000_auth_foundation` is additive; migration status/application must be verified after PostgreSQL is available.
+  - **Prisma Client**: Generated (`7.10.1`) to `src/generated/prisma` and wired through `src/lib/prisma.ts`.
+- **Required Environment Variables** (copy `.env.example` to `.env` if setting up fresh; never commit `.env`):
+  - `POSTGRES_DB` (default `keva_hotel`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` (default `5432`; set to `5433` locally if host `5432` is already in use)
+  - `DATABASE_URL` (`postgresql://<user>:<password>@localhost:<port>/<db>?schema=public`)
+  - `PG_POOL_MAX` *(optional, defaults to `10`)*
+- **Start / Stop Local PostgreSQL** (ensure Docker Desktop is running first):
+  - Start: `docker compose up -d` (wait for `healthy` status via `docker compose ps`)
+  - Stop without losing data: `docker compose stop` or `docker compose down`
+  - **Never run `docker compose down -v`** unless intentionally wiping the persistent `keva_hotel_pgdata` volume.
+- **Prisma Migrations & Client Generation**:
+  - Create & apply a new migration in dev: `npx prisma migrate dev --name <migration_name>`
+  - Re-generate client after schema changes: `npx prisma generate`
+  - Check migration status: `npx prisma migrate status`
+
+---
+
+## 7. Authentication & Permissions Foundation
+
+### Selected library and architecture
+
+- **Better Auth** is the selected authentication library. The current installed release supports the project's Next.js 16, React 19 and Prisma 7 versions, and provides native email/password authentication, opaque database-backed sessions, and a maintained Prisma adapter. Auth.js was considered; its Credentials provider delegates password validation to application code and is less direct for this database-session/password-login requirement.
+- `src/lib/auth.ts` configures the Prisma adapter and Better Auth's email/password endpoints. `src/app/api/auth/[...all]/route.ts` mounts its Next.js Route Handler. Browser code uses `src/lib/auth-client.ts`.
+- `src/lib/authz.ts` validates the session with Better Auth, then reloads the active account and role from PostgreSQL on each protected operation. It exports `requireAuthenticatedUser`, `requireAdmin`, `requireStaff`, and `requireAdminOrStaff`. Page guards redirect unauthenticated requests and return not-found for unauthorized administrator-page access. Do not rely on client role data for permissions.
+- `/login` is the internal login only. `/admin` and `/staff` are protected foundation placeholders, not dashboards or portals. Public sign-up is disabled.
+
+### Roles and access
+
+- `ADMIN` is the sole administrator role with full eventual system access, including user/settings management.
+- `STAFF` may eventually view bookings and guest information, record check-ins/check-outs, and add operational booking notes. Staff must not alter booking details, room assignments or prices; create or change financial records; issue refunds; change payment statuses; or manage users/settings.
+- No customer accounts, public registration, booking models, payment models, dashboard, or staff portal have been added.
+
+### Authentication data and session behavior
+
+- The existing six catalog models and catalog migration remain unchanged.
+- Added Prisma models: `User` (unique email, `UserRole`, active flag and timestamps), Better Auth-compatible `Session`, `Account` (credentials/password hash), `Verification`, and `RateLimit`.
+- Better Auth's built-in password hashing is used; plaintext passwords are never persisted. User signup and user-supplied role/status changes are disabled.
+- Sessions expire after eight hours without sliding refresh. Cookies are HTTP-only and SameSite=Lax; they are Secure in production. Logout revokes the database session. Inactive accounts cannot create sessions; authorization rechecks current account status and removes remaining sessions when an inactive user is encountered.
+- Authentication errors are generic. Better Auth applies CSRF/origin checks and a PostgreSQL-backed limiter (five sign-in attempts per minute; 100 auth requests per minute per client-IP key). The shared PostgreSQL store works across app instances, unlike an in-memory-only limiter.
+
+### First administrator bootstrap
+
+1. Configure `.env` and start PostgreSQL. Apply the migrations with `npx prisma migrate deploy` (or `npx prisma migrate dev` in local development), then run `npx prisma generate`.
+2. Run `node scripts/bootstrap-admin.mjs` from an interactive terminal. It prompts for the administrator's real email and name, reads and confirms the password without echoing it, enforces a 12–128 character password, hashes it with Better Auth's password hasher, and creates the first `ADMIN` transactionally. It refuses to create another administrator. No credentials are embedded or printed.
+3. Keep `BETTER_AUTH_SECRET` private and generate a unique value (for example `openssl rand -base64 32`). The bootstrap requires only `DATABASE_URL`; it does not require a default account or public signup.
+
+### Environment and operational security
+
+- Required server-only variables: `DATABASE_URL`, `BETTER_AUTH_SECRET` (at least 32 random characters), and `BETTER_AUTH_URL` (the canonical application origin; use HTTPS in production). Existing PostgreSQL and optional pool variables remain as described in `.env.example`.
+- `TEST_DATABASE_URL` is optional and must point to a separate disposable database, not `DATABASE_URL`. Apply migrations to it before running the database-backed integration tests. The regular authorization unit tests run without PostgreSQL.
+- Better Auth's request limiter uses PostgreSQL, but accurate client-IP limits depend on deployment proxy configuration. Before production, set `advanced.ipAddress.trustedProxies` to the exact trusted proxy addresses and ensure the application origin cannot be reached around those proxies. Do not trust arbitrary forwarded headers.
+- Password reset/email delivery and MFA are not configured because no transactional email provider or MFA policy has been selected. No account-management UI exists yet. Production HTTPS, secret provisioning, proxy addresses, migration deployment, and recovery procedures remain operational setup requirements.
