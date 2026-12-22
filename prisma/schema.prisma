@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AmenityCategory {
+  ROOM
+  PROPERTY
+  WELLNESS
+  DINING
+  CONFERENCE
+  GENERAL
+}
+
+enum OfferType {
+  PACKAGE
+  SEASONAL
+  LONG_STAY
+  PROMO
+}
+
+model RoomCategory {
+  id                String                @id @default(cuid())
+  slug              String                @unique
+  name              String
+  shortDescription  String?
+  description       String
+  baseRateUgx       Int
+  extraGuestRateUgx Int                   @default(0)
+  maxAdults         Int
+  maxChildren       Int                   @default(0)
+  maxOccupancy      Int
+  sizeSqm           Int?
+  bedConfiguration  String?
+  imageUrl          String?
+  isActive          Boolean               @default(true)
+  sortOrder         Int                   @default(0)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  rooms     Room[]
+  amenities RoomCategoryAmenity[]
+  offers    Offer[]
+
+  @@index([isActive, sortOrder])
+}
+
+model Room {
+  id         String       @id @default(cuid())
+  categoryId String
+  code       String       @unique
+  name       String?
+  floorLabel String?
+  notes      String?
+  isActive   Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  category RoomCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([categoryId, isActive])
+}
+
+model Amenity {
+  id          String                @id @default(cuid())
+  slug        String                @unique
+  name        String
+  category    AmenityCategory       @default(GENERAL)
+  description String?
+  icon        String?
+  isActive    Boolean               @default(true)
+  sortOrder   Int                   @default(0)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  roomCategories RoomCategoryAmenity[]
+
+  @@index([category, isActive, sortOrder])
+}
+
+model RoomCategoryAmenity {
+  id             String       @id @default(cuid())
+  roomCategoryId String
+  amenityId      String
+  highlight      Boolean      @default(false)
+  sortOrder      Int          @default(0)
+  createdAt      DateTime     @default(now())
+
+  roomCategory RoomCategory @relation(fields: [roomCategoryId], references: [id], onDelete: Cascade)
+  amenity      Amenity      @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@unique([roomCategoryId, amenityId])
+  @@index([roomCategoryId])
+  @@index([amenityId])
+}
+
+model ConferenceSpace {
+  id                String   @id @default(cuid())
+  slug              String   @unique
+  name              String
+  shortDescription  String?
+  description       String
+  maxCapacity       Int?
+  theaterCapacity   Int?
+  banquetCapacity   Int?
+  boardroomCapacity Int?
+  areaSqm           Int?
+  hourlyRateUgx     Int?
+  halfDayRateUgx    Int?
+  fullDayRateUgx    Int?
+  imageUrl          String?
+  isActive          Boolean  @default(true)
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model Offer {
+  id               String        @id @default(cuid())
+  slug             String        @unique
+  title            String
+  shortDescription String?
+  description      String
+  offerType        OfferType     @default(PACKAGE)
+  promoCode        String?       @unique
+  discountPercent  Int?
+  discountAmountUgx Int?
+  packagePriceUgx  Int?
+  minNights        Int?
+  maxNights        Int?
+  validFrom        DateTime?
+  validTo          DateTime?
+  roomCategoryId   String?
+  imageUrl         String?
+  isActive         Boolean       @default(true)
+  isFeatured       Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  roomCategory RoomCategory? @relation(fields: [roomCategoryId], references: [id], onDelete: SetNull)
+
+  @@index([isActive, isFeatured])
+  @@index([validFrom, validTo])
+  @@index([roomCategoryId])
+}

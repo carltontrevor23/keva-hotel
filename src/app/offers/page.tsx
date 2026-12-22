@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import PageHero from "@/components/hotel-template/PageHero";
 import ParallaxImage from "@/components/hotel-template/ParallaxImage";
 
@@ -66,12 +67,12 @@ export default function OffersPage() {
                   <span className="text-[#A8884F] text-sm uppercase tracking-[0.14em]">
                     {o.rate}
                   </span>
-                  <a
+                  <Link
                     href="/#book"
                     className="text-xs uppercase tracking-[0.18em] border border-[#1A1A1A] px-6 py-3 hover:bg-[#1A1A1A] hover:text-[#FBF9F4] transition-colors"
                   >
                     Book
-                  </a>
+                  </Link>
                 </div>
               </div>
             </div>

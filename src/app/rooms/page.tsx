@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import PageHero from "@/components/hotel-template/PageHero";
 import ParallaxImage from "@/components/hotel-template/ParallaxImage";
 
@@ -95,12 +96,12 @@ export default function RoomsPage() {
                     </li>
                   ))}
                 </ul>
-                <a
+                <Link
                   href="/#book"
                   className="inline-block text-xs uppercase tracking-[0.2em] border border-[#1A1A1A] px-7 py-4 hover:bg-[#1A1A1A] hover:text-[#FBF9F4] transition-colors"
                 >
                   Reserve this room
-                </a>
+                </Link>
               </div>
             </div>
           </section>
