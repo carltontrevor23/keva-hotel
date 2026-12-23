@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Fraunces, Inter } from "next/font/google";
 import AureliaNav from "@/components/hotel-template/AureliaNav";
 import AureliaFooter from "@/components/hotel-template/AureliaFooter";
+import PublicSiteFrame from "@/components/layout/PublicSiteFrame";
 import "./globals.css";
 
 const serif = Fraunces({ subsets: ["latin"], variable: "--font-aurelia-serif", display: "swap" });
@@ -19,9 +20,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         className="min-h-screen bg-[#FBF9F4] text-[#1A1A1A] antialiased"
         style={{ fontFamily: "var(--font-aurelia-sans), system-ui, sans-serif" }}
       >
-        <AureliaNav />
-        <main>{children}</main>
-        <AureliaFooter />
+        <PublicSiteFrame
+          navigation={<AureliaNav />}
+          footer={<AureliaFooter />}
+        >
+          {children}
+        </PublicSiteFrame>
       </body>
     </html>
   );

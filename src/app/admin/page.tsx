@@ -1,5 +1,11 @@
 import { notFound, redirect } from "next/navigation";
-import LogoutButton from "@/components/auth/LogoutButton";
+import DashboardShell from "@/components/dashboard/DashboardShell";
+import {
+  EmptyState,
+  MetricCard,
+  OverviewSection,
+  StatusPlaceholder,
+} from "@/components/dashboard/DashboardOverview";
 import {
   AuthenticationRequiredError,
   AuthorizationDeniedError,
@@ -7,12 +13,12 @@ import {
 } from "@/lib/authz";
 
 export const metadata = {
-  title: "Administrator | Keva Hotel",
+  title: "Administrator dashboard | Keva Hotel",
   robots: { index: false, follow: false },
 };
 
 export default async function AdminPage() {
-  let user;
+  let user: Awaited<ReturnType<typeof requireAdmin>>;
 
   try {
     user = await requireAdmin();
@@ -27,25 +33,64 @@ export default async function AdminPage() {
   }
 
   return (
-    <section className="min-h-[70vh] bg-[#FBF9F4] px-6 pb-24 pt-36 md:px-10">
-      <div className="mx-auto max-w-3xl">
-        <p className="text-xs uppercase tracking-[0.2em] text-[#6E572E]">
-          Administrator
-        </p>
-        <h1
-          className="mt-4 text-4xl text-[#1A1A1A]"
-          style={{ fontFamily: "var(--font-aurelia-serif)" }}
-        >
-          Authentication foundation
-        </h1>
-        <p className="mt-4 text-sm leading-6 text-[#4E4A43]">
-          Signed in as {user.name}. The administrator dashboard has not been
-          built yet.
-        </p>
-        <div className="mt-8">
-          <LogoutButton />
-        </div>
+    <DashboardShell
+      role="ADMIN"
+      user={{ name: user.name, email: user.email }}
+      title="Overview"
+      description="Hotel-wide operating summary and recent booking activity."
+    >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Total bookings" helper="All booking records" />
+        <MetricCard label="Today's arrivals" helper="Scheduled for today" />
+        <MetricCard label="Today's departures" helper="Scheduled for today" />
+        <MetricCard label="Occupancy rate" helper="Current room occupancy" />
       </div>
-    </section>
+
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(280px,0.75fr)]">
+        <OverviewSection title="Revenue overview">
+          <div className="flex min-h-72 items-center justify-center px-5 py-8">
+            <div className="w-full max-w-lg text-center">
+              <div
+                aria-hidden="true"
+                className="h-36 border-b border-l border-dashed border-[#D6CDBD] bg-[linear-gradient(to_right,transparent_calc(100%-1px),#E7E1D6_calc(100%-1px))] bg-[length:25%_100%]"
+              />
+              <p className="mt-5 text-sm font-medium text-[#1A1A1A]">
+                Revenue data unavailable
+              </p>
+              <p className="mt-2 text-xs leading-5 text-[#4E4A43]">
+                The revenue chart will appear after financial records are
+                available.
+              </p>
+            </div>
+          </div>
+        </OverviewSection>
+
+        <OverviewSection title="Booking status">
+          <div className="px-5 py-4">
+            <StatusPlaceholder label="Confirmed" />
+            <StatusPlaceholder label="Checked in" />
+            <StatusPlaceholder label="Checked out" />
+            <StatusPlaceholder label="Pending" />
+            <StatusPlaceholder label="Cancelled" />
+          </div>
+        </OverviewSection>
+      </div>
+
+      <div className="mt-6">
+        <OverviewSection
+          title="Recent bookings"
+          action={
+            <span className="text-xs uppercase tracking-[0.12em] text-[#5B554B]">
+              Awaiting data
+            </span>
+          }
+        >
+          <EmptyState
+            title="No recent bookings"
+            description="Recent booking activity will appear here once booking records are available."
+          />
+        </OverviewSection>
+      </div>
+    </DashboardShell>
   );
 }

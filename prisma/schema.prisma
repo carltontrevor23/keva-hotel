@@ -23,59 +23,92 @@ enum OfferType {
   PROMO
 }
 
+enum BookingStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  NO_SHOW
+  EXPIRED
+}
+
+enum BookingSource {
+  ADMIN
+  PUBLIC
+}
+
+enum RoomAllocationStatus {
+  ACTIVE
+  RELEASED
+  CANCELLED
+}
+
+enum RoomNightReleaseReason {
+  CANCELLATION
+  REALLOCATION
+  EXPIRATION
+  ADMIN_CORRECTION
+}
+
 model RoomCategory {
-  id                String                @id @default(cuid())
-  slug              String                @unique
+  id                String   @id @default(cuid())
+  slug              String   @unique
   name              String
   shortDescription  String?
   description       String
   baseRateUgx       Int
-  extraGuestRateUgx Int                   @default(0)
+  extraGuestRateUgx Int      @default(0)
   maxAdults         Int
-  maxChildren       Int                   @default(0)
+  maxChildren       Int      @default(0)
   maxOccupancy      Int
   sizeSqm           Int?
   bedConfiguration  String?
   imageUrl          String?
-  isActive          Boolean               @default(true)
-  sortOrder         Int                   @default(0)
-  createdAt         DateTime              @default(now())
-  updatedAt         DateTime              @updatedAt
+  isActive          Boolean  @default(true)
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  rooms     Room[]
-  amenities RoomCategoryAmenity[]
-  offers    Offer[]
+  rooms                  Room[]
+  amenities              RoomCategoryAmenity[]
+  offers                 Offer[]
+  bookingRoomAllocations BookingRoomAllocation[]
+  bookingPreferences     Booking[]
 
   @@index([isActive, sortOrder])
 }
 
 model Room {
-  id         String       @id @default(cuid())
+  id         String   @id @default(cuid())
   categoryId String
-  code       String       @unique
+  code       String   @unique
   name       String?
   floorLabel String?
   notes      String?
-  isActive   Boolean      @default(true)
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-  category RoomCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  category         RoomCategory            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  allocations      BookingRoomAllocation[]
+  bookedRoomNights BookedRoomNight[]
 
+  @@unique([id, categoryId])
   @@index([categoryId, isActive])
 }
 
 model Amenity {
-  id          String                @id @default(cuid())
-  slug        String                @unique
+  id          String          @id @default(cuid())
+  slug        String          @unique
   name        String
-  category    AmenityCategory       @default(GENERAL)
+  category    AmenityCategory @default(GENERAL)
   description String?
   icon        String?
-  isActive    Boolean               @default(true)
-  sortOrder   Int                   @default(0)
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
+  isActive    Boolean         @default(true)
+  sortOrder   Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
   roomCategories RoomCategoryAmenity[]
 
@@ -83,12 +116,12 @@ model Amenity {
 }
 
 model RoomCategoryAmenity {
-  id             String       @id @default(cuid())
+  id             String   @id @default(cuid())
   roomCategoryId String
   amenityId      String
-  highlight      Boolean      @default(false)
-  sortOrder      Int          @default(0)
-  createdAt      DateTime     @default(now())
+  highlight      Boolean  @default(false)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
 
   roomCategory RoomCategory @relation(fields: [roomCategoryId], references: [id], onDelete: Cascade)
   amenity      Amenity      @relation(fields: [amenityId], references: [id], onDelete: Cascade)
@@ -122,26 +155,26 @@ model ConferenceSpace {
 }
 
 model Offer {
-  id               String        @id @default(cuid())
-  slug             String        @unique
-  title            String
-  shortDescription String?
-  description      String
-  offerType        OfferType     @default(PACKAGE)
-  promoCode        String?       @unique
-  discountPercent  Int?
+  id                String    @id @default(cuid())
+  slug              String    @unique
+  title             String
+  shortDescription  String?
+  description       String
+  offerType         OfferType @default(PACKAGE)
+  promoCode         String?   @unique
+  discountPercent   Int?
   discountAmountUgx Int?
-  packagePriceUgx  Int?
-  minNights        Int?
-  maxNights        Int?
-  validFrom        DateTime?
-  validTo          DateTime?
-  roomCategoryId   String?
-  imageUrl         String?
-  isActive         Boolean       @default(true)
-  isFeatured       Boolean       @default(false)
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  packagePriceUgx   Int?
+  minNights         Int?
+  maxNights         Int?
+  validFrom         DateTime?
+  validTo           DateTime?
+  roomCategoryId    String?
+  imageUrl          String?
+  isActive          Boolean   @default(true)
+  isFeatured        Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   roomCategory RoomCategory? @relation(fields: [roomCategoryId], references: [id], onDelete: SetNull)
 
@@ -156,18 +189,27 @@ enum UserRole {
 }
 
 model User {
-  id            String    @id
+  id            String   @id
   name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
+  email         String   @unique
+  emailVerified Boolean  @default(false)
   image         String?
-  role          UserRole  @default(STAFF)
-  isActive      Boolean   @default(true)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  role          UserRole @default(STAFF)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  sessions Session[]
-  accounts Account[]
+  sessions             Session[]
+  accounts             Account[]
+  createdBookings      Booking[]               @relation("BookingCreatedBy")
+  cancelledBookings    Booking[]               @relation("BookingCancelledBy")
+  checkedInBookings    Booking[]               @relation("BookingCheckedInBy")
+  checkedOutBookings   Booking[]               @relation("BookingCheckedOutBy")
+  noShowBookings       Booking[]               @relation("BookingNoShowBy")
+  assignedAllocations  BookingRoomAllocation[] @relation("AllocationAssignedBy")
+  releasedAllocations  BookingRoomAllocation[] @relation("AllocationReleasedBy")
+  releasedRoomNights   BookedRoomNight[]       @relation("RoomNightReleasedBy")
+  bookingStatusHistory BookingStatusHistory[]
 
   @@index([role, isActive])
   @@map("user")
@@ -204,6 +246,7 @@ model Account {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
+  @@unique([providerId, accountId])
   @@index([userId])
   @@map("account")
 }
@@ -227,4 +270,121 @@ model RateLimit {
   lastRequest BigInt
 
   @@map("rateLimit")
+}
+
+model Booking {
+  id                      String        @id @default(cuid())
+  publicReference         String        @unique
+  status                  BookingStatus @default(PENDING_CONFIRMATION)
+  source                  BookingSource @default(ADMIN)
+  checkInDate             DateTime      @db.Date
+  checkOutDate            DateTime      @db.Date
+  adultCount              Int
+  childCount              Int           @default(0)
+  roomCount               Int           @default(1)
+  requestedRoomCategoryId String?
+  primaryGuestFirstName   String
+  primaryGuestLastName    String
+  primaryGuestEmail       String
+  primaryGuestPhone       String
+  specialRequests         String?
+  cancellationReason      String?
+  cancelledAt             DateTime?
+  cancelledById           String?
+  checkedInAt             DateTime?
+  checkedInById           String?
+  checkedOutAt            DateTime?
+  checkedOutById          String?
+  noShowAt                DateTime?
+  noShowById              String?
+  version                 Int           @default(1)
+  createdById             String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  requestedRoomCategory RoomCategory?           @relation(fields: [requestedRoomCategoryId], references: [id], onDelete: SetNull)
+  createdBy             User?                   @relation("BookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  cancelledBy           User?                   @relation("BookingCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  checkedInBy           User?                   @relation("BookingCheckedInBy", fields: [checkedInById], references: [id], onDelete: SetNull)
+  checkedOutBy          User?                   @relation("BookingCheckedOutBy", fields: [checkedOutById], references: [id], onDelete: SetNull)
+  noShowBy              User?                   @relation("BookingNoShowBy", fields: [noShowById], references: [id], onDelete: SetNull)
+  allocations           BookingRoomAllocation[]
+  statusHistory         BookingStatusHistory[]
+
+  @@index([status, checkInDate])
+  @@index([checkInDate, checkOutDate])
+  @@index([createdAt])
+  @@index([primaryGuestEmail])
+  @@index([primaryGuestPhone])
+}
+
+model BookingRoomAllocation {
+  id             String                  @id @default(cuid())
+  bookingId      String
+  roomCategoryId String
+  roomId         String
+  checkInDate    DateTime                @db.Date
+  checkOutDate   DateTime                @db.Date
+  adultCount     Int
+  childCount     Int                     @default(0)
+  status         RoomAllocationStatus    @default(ACTIVE)
+  assignedById   String
+  assignedAt     DateTime                @default(now())
+  releasedAt     DateTime?
+  releasedById   String?
+  releaseReason  RoomNightReleaseReason?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  booking      Booking           @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  roomCategory RoomCategory      @relation(fields: [roomCategoryId], references: [id], onDelete: Restrict)
+  room         Room              @relation(fields: [roomId, roomCategoryId], references: [id, categoryId], onDelete: Restrict)
+  assignedBy   User              @relation("AllocationAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+  releasedBy   User?             @relation("AllocationReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+  roomNights   BookedRoomNight[]
+
+  @@unique([id, roomId])
+  @@index([bookingId, status])
+  @@index([roomId, status, checkInDate, checkOutDate])
+  @@index([roomCategoryId, status])
+  @@index([assignedById])
+}
+
+model BookedRoomNight {
+  id               String                  @id @default(cuid())
+  roomId           String
+  roomAllocationId String
+  stayDate         DateTime                @db.Date
+  isActive         Boolean                 @default(true)
+  releaseReason    RoomNightReleaseReason?
+  releasedAt       DateTime?
+  releasedById     String?
+  createdAt        DateTime                @default(now())
+
+  room       Room                  @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  allocation BookingRoomAllocation @relation(fields: [roomAllocationId, roomId], references: [id, roomId], onDelete: Restrict)
+  releasedBy User?                 @relation("RoomNightReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+
+  @@index([roomId, stayDate, isActive])
+  @@index([roomAllocationId, stayDate])
+  @@index([releasedById])
+}
+
+model BookingStatusHistory {
+  id             String         @id @default(cuid())
+  bookingId      String
+  fromStatus     BookingStatus?
+  toStatus       BookingStatus
+  reason         String?
+  actorId        String?
+  correlationId  String?
+  bookingVersion Int            @default(1)
+  createdAt      DateTime       @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  actor   User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([bookingId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([toStatus, createdAt])
 }

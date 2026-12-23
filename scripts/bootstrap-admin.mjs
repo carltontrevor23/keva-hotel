@@ -74,7 +74,7 @@ async function main() {
   const input = inputSchema.parse({ email, name, password });
   const passwordHash = await hashPassword(input.password);
   const userId = randomUUID();
-  const accountId = randomUUID();
+  const accountRecordId = randomUUID();
   const pool = new Pool({ connectionString: databaseUrl });
   const client = await pool.connect();
 
@@ -102,7 +102,7 @@ async function main() {
       `INSERT INTO "account"
         ("id", "accountId", "providerId", "userId", "password", "createdAt", "updatedAt")
        VALUES ($1, $2, 'credential', $2, $3, NOW(), NOW())`,
-      [accountId, userId, passwordHash]
+      [accountRecordId, userId, passwordHash]
     );
 
     await client.query("COMMIT");

@@ -1,8 +1,10 @@
 import "dotenv/config";
 
 import { randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hashPassword } from "better-auth/crypto";
+
+vi.mock("server-only", () => ({}));
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 const hasIsolatedTestDatabase =
@@ -51,7 +53,7 @@ async function authRequest(
 ) {
   const headers = new Headers({
     origin: baseURL,
-    "x-forwarded-for": `10.${randomBytes(3).join(".")}`,
+    "x-test-client-ip": `10.${randomBytes(3).join(".")}`,
   });
 
   if (options.body !== undefined) {
@@ -81,10 +83,11 @@ integration("Better Auth HTTP integration", () => {
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.BETTER_AUTH_URL = baseURL;
     process.env.BETTER_AUTH_SECRET ??= randomBytes(32).toString("base64url");
+    process.env.BETTER_AUTH_IP_ADDRESS_HEADER = "x-test-client-ip";
 
     ({ prisma } = await import("@/lib/prisma"));
     ({ auth } = await import("@/lib/auth"));
-  });
+  }, 20_000);
 
   afterAll(async () => {
     if (!prisma) return;
@@ -100,7 +103,7 @@ integration("Better Auth HTTP integration", () => {
     });
 
     expect(response.ok).toBe(true);
-    expect(getCookieHeader(response)).toContain("session_token=");
+    expect(getCookieHeader(response)).toContain("better-auth.session_token=");
     await expect(
       prisma.session.findFirst({ where: { userId: user.id } })
     ).resolves.not.toBeNull();
@@ -119,6 +122,19 @@ integration("Better Auth HTTP integration", () => {
     ).resolves.toBeNull();
   });
 
+  it("rejects public email/password registration", async () => {
+    const email = `auth-test-signup-${randomUUID()}@example.com`;
+    const response = await authRequest("sign-up/email", {
+      method: "POST",
+      body: { name: "Unregistered Test", email, password },
+    });
+
+    expect(response.ok).toBe(false);
+    await expect(
+      prisma.user.findUnique({ where: { email } })
+    ).resolves.toBeNull();
+  });
+
   it("invalidates a session on logout", async () => {
     const user = await createUser("STAFF");
     const login = await authRequest("sign-in/email", {
@@ -126,7 +142,7 @@ integration("Better Auth HTTP integration", () => {
       body: { email: user.email, password },
     });
     const cookie = getCookieHeader(login);
-    expect(cookie).toContain("session_token=");
+    expect(cookie).toContain("better-auth.session_token=");
 
     const logout = await authRequest("sign-out", {
       method: "POST",

@@ -88,12 +88,12 @@ keva-hotel/
     ├── app/
     │   ├── globals.css             # @import "tailwindcss";
     │   ├── icon.svg                # Aurelia "A" SVG favicon (replace for Keva)
-    │   ├── layout.tsx              # RootLayout: Fraunces + Inter fonts, Nav, <main>, Footer
+    │   ├── layout.tsx                  # RootLayout: Fraunces + Inter fonts and shared route frame
     │   ├── page.tsx                # / (Home + #book BookingBar)
     │   ├── api/auth/[...all]/route.ts # Better Auth Route Handler
     │   ├── login/page.tsx          # Internal staff login
-    │   ├── admin/page.tsx          # ADMIN-protected foundation placeholder
-    │   ├── staff/page.tsx          # ADMIN/STAFF-protected foundation placeholder
+    │   ├── admin/page.tsx          # ADMIN-protected dashboard shell
+    │   ├── staff/page.tsx          # STAFF-protected portal shell
     │   ├── rooms/page.tsx          # /rooms (4 hardcoded rooms)
     │   ├── amenities/page.tsx      # /amenities (5 hardcoded amenities)
     │   ├── gallery/page.tsx        # /gallery (16-tile grid)
@@ -101,18 +101,24 @@ keva-hotel/
     │   ├── events/page.tsx         # /events (spaces + buyout)
     │   ├── weddings/page.tsx       # /weddings (ceremony/reception/buyout)
     │   └── contact/page.tsx        # /contact (NAP + UI-only enquiry form + map placeholder)
-    └── components/hotel-template/
-        ├── AureliaNav.tsx          # Client: fixed header, hover dropdowns, mobile menu, Reserve event
-        ├── AureliaFooter.tsx       # Server: brand, dead newsletter UI, explore links, NAP, SUUR credit
-        ├── BookingBar.tsx          # Client: 2-month range calendar + Adults/Children/Rooms steppers
-        ├── PageHero.tsx            # Server: 58vh subpage hero with Parallax
-        ├── Parallax.tsx            # Client: scroll listener + React state translate3d
-        └── ParallaxImage.tsx       # Server: aspect-ratio wrapper around Parallax + <img>
+    └── components/
+        ├── auth/                   # Better Auth login and logout controls
+        ├── dashboard/
+        │   └── DashboardShell.tsx  # Client: shared responsive admin/staff shell and navigation
+        ├── layout/
+        │   └── PublicSiteFrame.tsx # Client: keeps public chrome off internal dashboard routes
+        └── hotel-template/
+            ├── AureliaNav.tsx      # Client: fixed header, hover dropdowns, mobile menu, Reserve event
+            ├── AureliaFooter.tsx   # Server: brand, dead newsletter UI, explore links, NAP, SUUR credit
+            ├── BookingBar.tsx      # Client: 2-month range calendar + Adults/Children/Rooms steppers
+            ├── PageHero.tsx        # Server: 58vh subpage hero with Parallax
+            ├── Parallax.tsx        # Client: scroll listener + React state translate3d
+            └── ParallaxImage.tsx   # Server: aspect-ratio wrapper around Parallax + <img>
 ```
 
 ### 3.2 Established Conventions
 
-- **Rendering Model**: Pages (`src/app/**/page.tsx`), `RootLayout`, `PageHero`, `ParallaxImage`, and `AureliaFooter` are **Server Components**. Only `AureliaNav`, `BookingBar`, and `Parallax` use `"use client"`. Maintain this server-first boundary.
+- **Rendering Model**: Pages (`src/app/**/page.tsx`), `RootLayout`, `PageHero`, `ParallaxImage`, and `AureliaFooter` are **Server Components**. Interactive leaves include `AureliaNav`, `BookingBar`, and `Parallax`; `PublicSiteFrame` selects public chrome by route, and `DashboardShell` owns dashboard navigation/profile interactions. Keep database authorization in server pages and use `"use client"` only for UI interactions.
 - **Typography**: `Fraunces` (serif display/headings) and `Inter` (sans body/UI) loaded via `next/font/google` in `src/app/layout.tsx`.
 - **Styling**: Tailwind CSS v4 utilities; existing palette uses `#FBF9F4` (ivory), `#F2ECE1` (linen), `#1A1A1A` (ink), `#E7E1D6` (border), and `#A8884F` (brass). Moving these into Tailwind v4 `@theme` tokens in `globals.css` is recommended over repeating arbitrary hexes.
 - **Planned Backend & Domain Organization**: Introduce `src/lib/` (DB client, pricing, availability, auth, payments, email), `src/app/api/` (webhooks & JSON endpoints), `prisma/` (schema, migrations, seed), and `src/app/admin/` (protected admin routes).
@@ -173,8 +179,8 @@ keva-hotel/
 ## 6. Local PostgreSQL & Prisma Workflow
 
 - **Current Status**:
-  - **PostgreSQL**: Declared in `docker-compose.yml` with persistent volume `keva_hotel_pgdata`. Docker Desktop reported the engine paused during the authentication work; resume it before applying migrations or running database integration tests.
-  - **Migrations**: Existing catalog migration `20261222123956_init_catalog` is preserved. Authentication migration `20261222180000_auth_foundation` is additive; migration status/application must be verified after PostgreSQL is available.
+  - **PostgreSQL**: Declared in `docker-compose.yml` with persistent volume `keva_hotel_pgdata`. Docker Desktop was restarted after reporting a manually paused engine; the existing `keva-hotel-postgres` container is healthy on host port `5433` and the existing volume is preserved (verified 2026-12-22).
+  - **Migrations**: Catalog migration `20261222123956_init_catalog` and authentication migrations `20261222180000_auth_foundation` and `20261222182500_account_provider_identity_unique` are applied to the development database. `prisma migrate status` reports up to date and `prisma migrate diff` reports no schema differences. The uniqueness migration is additive and does not delete data.
   - **Prisma Client**: Generated (`7.10.1`) to `src/generated/prisma` and wired through `src/lib/prisma.ts`.
 - **Required Environment Variables** (copy `.env.example` to `.env` if setting up fresh; never commit `.env`):
   - `POSTGRES_DB` (default `keva_hotel`), `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` (default `5432`; set to `5433` locally if host `5432` is already in use)
@@ -197,32 +203,33 @@ keva-hotel/
 
 - **Better Auth** is the selected authentication library. The current installed release supports the project's Next.js 16, React 19 and Prisma 7 versions, and provides native email/password authentication, opaque database-backed sessions, and a maintained Prisma adapter. Auth.js was considered; its Credentials provider delegates password validation to application code and is less direct for this database-session/password-login requirement.
 - `src/lib/auth.ts` configures the Prisma adapter and Better Auth's email/password endpoints. `src/app/api/auth/[...all]/route.ts` mounts its Next.js Route Handler. Browser code uses `src/lib/auth-client.ts`.
-- `src/lib/authz.ts` validates the session with Better Auth, then reloads the active account and role from PostgreSQL on each protected operation. It exports `requireAuthenticatedUser`, `requireAdmin`, `requireStaff`, and `requireAdminOrStaff`. Page guards redirect unauthenticated requests and return not-found for unauthorized administrator-page access. Do not rely on client role data for permissions.
-- `/login` is the internal login only. `/admin` and `/staff` are protected foundation placeholders, not dashboards or portals. Public sign-up is disabled.
+- `src/lib/authz.ts` validates the session with Better Auth, then reloads the active account and role from PostgreSQL on each protected operation. It exports `requireAuthenticatedUser`, `requireAdmin`, `requireStaff`, and `requireAdminOrStaff`. `/admin` calls `requireAdmin`; `/staff` calls `requireStaff`. Both route guards redirect unauthenticated requests and return not-found for role mismatches. Do not rely on client role data for permissions.
+- `/login` is the internal login only. `/admin` and `/staff` use the shared responsive dashboard shell with role-specific navigation; navigation entries are placeholders and no operational features are implemented. Public sign-up is disabled.
+- The `/admin` and `/staff` overview pages are server-rendered foundation views. They use explicit empty states and unavailable-data markers because booking and guest models do not exist yet; they contain no fabricated statistics or records.
 
 ### Roles and access
 
 - `ADMIN` is the sole administrator role with full eventual system access, including user/settings management.
 - `STAFF` may eventually view bookings and guest information, record check-ins/check-outs, and add operational booking notes. Staff must not alter booking details, room assignments or prices; create or change financial records; issue refunds; change payment statuses; or manage users/settings.
-- No customer accounts, public registration, booking models, payment models, dashboard, or staff portal have been added.
+- No customer accounts, public registration, booking models, payment models, or operational dashboard/portal features have been added. The admin and staff routes contain only their protected visual shell and navigation placeholders.
 
 ### Authentication data and session behavior
 
 - The existing six catalog models and catalog migration remain unchanged.
-- Added Prisma models: `User` (unique email, `UserRole`, active flag and timestamps), Better Auth-compatible `Session`, `Account` (credentials/password hash), `Verification`, and `RateLimit`.
+- Added Prisma models: `User` (unique email, `UserRole`, active flag and timestamps), Better Auth-compatible `Session`, `Account` (credentials/password hash; unique `[providerId, accountId]` identity), `Verification`, and `RateLimit`. Account identity uniqueness is an additive migration that will fail without deleting data if duplicates already exist.
 - Better Auth's built-in password hashing is used; plaintext passwords are never persisted. User signup and user-supplied role/status changes are disabled.
-- Sessions expire after eight hours without sliding refresh. Cookies are HTTP-only and SameSite=Lax; they are Secure in production. Logout revokes the database session. Inactive accounts cannot create sessions; authorization rechecks current account status and removes remaining sessions when an inactive user is encountered.
-- Authentication errors are generic. Better Auth applies CSRF/origin checks and a PostgreSQL-backed limiter (five sign-in attempts per minute; 100 auth requests per minute per client-IP key). The shared PostgreSQL store works across app instances, unlike an in-memory-only limiter.
+- Sessions expire after eight hours without sliding refresh. The base session cookie name is `better-auth.session_token` (the `__Secure-` prefix is added when Better Auth emits secure cookies); it is HTTP-only and SameSite=Lax, and Secure in production. Logout revokes the database session. Inactive accounts cannot create sessions; authorization rechecks current account status and removes remaining sessions when an inactive user is encountered.
+- Authentication errors are generic. Better Auth applies CSRF/origin checks and a PostgreSQL-backed limiter (five sign-in attempts per minute; 100 auth requests per minute per IP key). By default, no client-IP headers are trusted, so the per-IP keys collapse to a shared per-path bucket until deployment proxy configuration is explicitly provided.
 
 ### First administrator bootstrap
 
 1. Configure `.env` and start PostgreSQL. Apply the migrations with `npx prisma migrate deploy` (or `npx prisma migrate dev` in local development), then run `npx prisma generate`.
-2. Run `node scripts/bootstrap-admin.mjs` from an interactive terminal. It prompts for the administrator's real email and name, reads and confirms the password without echoing it, enforces a 12–128 character password, hashes it with Better Auth's password hasher, and creates the first `ADMIN` transactionally. It refuses to create another administrator. No credentials are embedded or printed.
+2. Run `node scripts/bootstrap-admin.mjs` from an interactive terminal. It prompts for the administrator's real email and name, reads and confirms the password without echoing it, enforces a 12–128 character password, hashes it with Better Auth's password hasher, and creates the first `ADMIN` transactionally. The credential account uses `providerId = "credential"` and the user's ID as `accountId`. It refuses to create another administrator. No credentials are embedded or printed.
 3. Keep `BETTER_AUTH_SECRET` private and generate a unique value (for example `openssl rand -base64 32`). The bootstrap requires only `DATABASE_URL`; it does not require a default account or public signup.
 
 ### Environment and operational security
 
-- Required server-only variables: `DATABASE_URL`, `BETTER_AUTH_SECRET` (at least 32 random characters), and `BETTER_AUTH_URL` (the canonical application origin; use HTTPS in production). Existing PostgreSQL and optional pool variables remain as described in `.env.example`.
-- `TEST_DATABASE_URL` is optional and must point to a separate disposable database, not `DATABASE_URL`. Apply migrations to it before running the database-backed integration tests. The regular authorization unit tests run without PostgreSQL.
-- Better Auth's request limiter uses PostgreSQL, but accurate client-IP limits depend on deployment proxy configuration. Before production, set `advanced.ipAddress.trustedProxies` to the exact trusted proxy addresses and ensure the application origin cannot be reached around those proxies. Do not trust arbitrary forwarded headers.
+- Required server-only variables: `DATABASE_URL`, `BETTER_AUTH_SECRET` (at least 32 random characters), and `BETTER_AUTH_URL` (a valid canonical HTTP(S) URL; HTTPS is enforced in production). Startup fails clearly if auth configuration is missing or invalid. Existing PostgreSQL and optional pool variables remain as described in `.env.example`.
+- `TEST_DATABASE_URL` is optional and must point to a separate disposable database, not `DATABASE_URL`. The isolated database `keva_hotel_auth_test_20261222_214831` was created for verification with all migrations applied; the variable was set only for the test commands and should be configured locally for repeat runs. The regular authorization unit tests run without PostgreSQL.
+- Better Auth's request limiter uses PostgreSQL. No forwarded headers are trusted by default (`ipAddressHeaders: []`), which safely places clients in a shared per-path bucket until proxy settings are known. Configure `BETTER_AUTH_IP_ADDRESS_HEADER` only for a header the trusted proxy overwrites, and prevent direct access to the origin. When using an `X-Forwarded-For` chain, production also requires exact proxy IPs/CIDRs in `BETTER_AUTH_TRUSTED_PROXIES`; arbitrary forwarded headers are never trusted implicitly. The test suite's `x-test-client-ip` header is set only for its direct in-process test requests and is not a production default.
 - Password reset/email delivery and MFA are not configured because no transactional email provider or MFA policy has been selected. No account-management UI exists yet. Production HTTPS, secret provisioning, proxy addresses, migration deployment, and recovery procedures remain operational setup requirements.
