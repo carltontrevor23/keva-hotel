@@ -1,4 +1,4 @@
-# KEVA_PROJECT_CONTEXT.md
+﻿# KEVA_PROJECT_CONTEXT.md
 
 > **Purpose**: Single source of truth for developing the **Keva Hotel (Uganda)** web application by extending the existing Next.js template (`aurelia-hotel-template`).
 > **Core Engineering Principle**: Extend and adapt existing working UI, layout, and component structure rather than rewriting from scratch. Do not introduce unnecessary dependencies.
@@ -12,7 +12,7 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 - **Primary Technical References**:
   - Current codebase (`src/`, `public/`, root config files)
   - Audit report (`keva_hotel_audit.md`)
-- **Non-Assumption Rule**: Room categories, room quantities, physical unit counts, and rates are **not yet finalized**. All catalog, availability, and pricing features must be **database-driven** with zero hardcoded room counts or prices.
+- **Catalog status**: Keva has confirmed 8 Standard rooms and 4 Deluxe rooms (12 total). Both categories have a maximum occupancy of 2 guests per room. Category rate bands are indicative public ranges; exact rates and service combinations remain management-configurable. Keep physical inventory and prices database-driven.
 
 ---
 
@@ -28,7 +28,13 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 | **Admin Portal** | Custom **admin dashboard** for managing inventory, rates, rooms, reservations, and enquiries. |
 | **Payment Methods** | **Mobile Money**, **Visa / Mastercard**, and **Cash at the hotel** (pay on arrival / reservation hold). |
 | **Pages / Content** | Retain core hotel pages and add a dedicated **Conference** page (`/conference`). |
-| **Catalog Flexibility** | Room inventory and categories are unknown; schema and UI must support dynamic room types and variable unit counts. |
+| **Catalog Flexibility** | Database-driven room types, physical units and rates. |
+| **Confirmed accommodation inventory** | 8 Standard rooms and 4 Deluxe rooms; 12 total. Maximum occupancy is 2 guests per room in both categories (1–2 people for Standard). Public pages must never show individual physical room numbers; physical identifiers are restricted to administrator and staff operations. |
+| **Reported room categories** | Standard: smaller, fully self-contained, 5 × 6 bed, maximum 2 guests, indicative UGX 100,000–120,000 per night. Deluxe: larger, fully self-contained, 6 × 6 bed, maximum 2 guests, indicative UGX 120,000–150,000 per night. These ranges are not selectable fixed rates. Exact rate-to-service combinations remain unresolved. |
+| **Reported facilities** | Television, air conditioning, shower, toilet and wardrobe are reported. Availability by category is unconfirmed. |
+| **Services** | Wi-Fi, overnight accommodation, long-term accommodation and breakfast are reported. Breakfast inclusion and pricing remain unresolved. Long-stay discounts are available; their rules remain unresolved. |
+| **Conference** | One conference room, approximate capacity 8–10 people. Equipment, facilities and pricing remain unresolved. |
+| **Pricing model** | Prices are per night. Within-category variation is associated with additional amenities or services; exact rate/package relationships remain unresolved. |
 | **Visual System** | Retain the existing template's editorial aesthetic and colour palette (`#FBF9F4` ivory, `#F2ECE1` linen, `#1A1A1A` ink, `#E7E1D6` stone border, `#A8884F` brass accent — adjusted only where needed for WCAG text contrast) and reuse suitable components. |
 
 ### 2.2 Proposed Technical Architecture
@@ -50,13 +56,15 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 
 These items must be confirmed by stakeholders before or during early implementation—**do not invent values**:
 
-1. **Hotel & Catalog Data**: Official Keva Hotel address, phone numbers, email addresses, map coordinates, check-in/check-out times, room categories, physical room counts, max occupancy rules (adults/children), and nightly/seasonal UGX rates.
+1. **Hotel & Catalog Data**: Official address, phone numbers, email addresses, map coordinates and check-in/check-out times; actual physical room identifiers; facility availability by category; and exact mapping of rate points to amenities/services. Confirmed inventory is Standard 8 and Deluxe 4 (12 total), with a maximum of 2 guests per room in both categories. Nightly bands are indicative only: Standard UGX 100,000–120,000 and Deluxe UGX 120,000–150,000; exact selectable rates remain unconfirmed.
 2. **Commercial Rules**: VAT/local hotel levy/service fee rules, Mobile Money/card deposit vs. full prepayment policy, cash-at-hotel hold expiration window, and cancellation policy terms.
-3. **Uganda Payment Gateway**: Choice of payment aggregator/provider supporting Uganda Mobile Money (MTN MoMo / Airtel Money) and Visa/Mastercard (e.g., Flutterwave, Pesapal, DPO, Yo! Payments, or direct APIs).
-4. **Infrastructure & Services**: Managed PostgreSQL host, deployment target (Vercel vs. VPS/Docker), transactional email provider (e.g., Resend, Postmark, SES), and object storage for admin-uploaded room/conference photos (e.g., S3, Cloudflare R2, Cloudinary).
-5. **Existing Template Subpages**: Whether `/events` and `/weddings` remain separate alongside `/conference` or are consolidated, and whether the footer newsletter signup is kept or removed.
-6. **Media & Brand Assets**: Licensed Keva Hotel photography to replace the 30 Aurelia demo JPGs, plus Keva logo/wordmark and favicon (`src/app/icon.svg`).
-7. **Git Housekeeping**: Reason for the pre-existing uncommitted diff in `package-lock.json`.
+3. **Breakfast and Long-Stay Pricing**: Confirm whether breakfast is included, optional or separately charged and its price; confirm long-stay discount eligibility, duration thresholds and calculation method.
+4. **Conference Operations**: Confirm conference room equipment, available facilities and pricing.
+5. **Uganda Payment Gateway**: Choice of payment aggregator/provider supporting Uganda Mobile Money (MTN MoMo / Airtel Money) and Visa/Mastercard (e.g., Flutterwave, Pesapal, DPO, Yo! Payments, or direct APIs).
+6. **Infrastructure & Services**: Managed PostgreSQL host, deployment target (Vercel vs. VPS/Docker), transactional email provider (e.g., Resend, Postmark, SES), and object storage for admin-uploaded room/conference photos (e.g., S3, Cloudflare R2, Cloudinary).
+7. **Existing Template Subpages**: Whether `/events` and `/weddings` remain separate alongside `/conference` or are consolidated, and whether the footer newsletter signup is kept or removed.
+8. **Media & Brand Assets**: Licensed Keva Hotel photography to replace the 30 Aurelia demo JPGs, plus Keva logo/wordmark and favicon (`src/app/icon.svg`).
+9. **Git Housekeeping**: Reason for the pre-existing uncommitted diff in `package-lock.json`.
 
 ---
 

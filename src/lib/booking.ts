@@ -55,6 +55,24 @@ const roomSelectionSchema = z.object({
 export type BookingInput = z.infer<typeof bookingInputSchema>;
 export type RoomSelection = z.infer<typeof roomSelectionSchema>;
 
+const publicBookingRequestSchema = z.object({
+  submissionToken: z.string().regex(/^[a-f0-9]{48}$/i),
+  checkInDate: dateSchema,
+  checkOutDate: dateSchema,
+  categorySlug: z.enum(["standard", "deluxe"]),
+  roomCount: z.number().int().min(1).max(8),
+  adultCount: z.number().int().min(1).max(16),
+  childCount: z.number().int().min(0).max(16),
+  primaryGuestFirstName: z.string().trim().min(1).max(100),
+  primaryGuestLastName: z.string().trim().min(1).max(100),
+  primaryGuestEmail: z.string().trim().email().max(254),
+  primaryGuestPhone: z.string().trim().min(5).max(40),
+});
+
+export type PublicBookingRequestInput = z.infer<
+  typeof publicBookingRequestSchema
+>;
+
 function parseHotelDate(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) {
@@ -100,8 +118,137 @@ function validateBookingInput(input: BookingInput) {
   };
 }
 
+function validatePublicBookingRequest(input: PublicBookingRequestInput) {
+  const parsed = publicBookingRequestSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new BookingValidationError(
+      parsed.error.issues[0]?.message ?? "Invalid booking request."
+    );
+  }
+
+  const checkInDate = parseHotelDate(parsed.data.checkInDate);
+  const checkOutDate = parseHotelDate(parsed.data.checkOutDate);
+  if (checkOutDate <= checkInDate) {
+    throw new BookingValidationError(
+      "Check-out date must be later than check-in date."
+    );
+  }
+
+  return { data: parsed.data, checkInDate, checkOutDate };
+}
+
 function publicBookingReference() {
   return `KV-${randomBytes(10).toString("hex").toUpperCase()}`;
+}
+
+export async function createPublicBookingRequest(
+  prisma: PrismaClient,
+  input: PublicBookingRequestInput
+) {
+  const { data, checkInDate, checkOutDate } =
+    validatePublicBookingRequest(input);
+
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        const priorRequest = await tx.booking.findUnique({
+          where: { publicRequestToken: data.submissionToken },
+          select: { publicReference: true },
+        });
+        if (priorRequest) {
+          return { publicReference: priorRequest.publicReference, duplicate: true };
+        }
+
+        const category = await tx.roomCategory.findUnique({
+          where: { slug: data.categorySlug },
+          select: {
+            id: true,
+            isActive: true,
+            maxAdults: true,
+            maxChildren: true,
+            maxOccupancy: true,
+            reportedRoomCount: true,
+          },
+        });
+        if (!category?.isActive) {
+          throw new BookingValidationError(
+            "The selected room category is not accepting requests."
+          );
+        }
+        if (!category.reportedRoomCount) {
+          throw new BookingValidationError(
+            "The selected room category is not configured for requests."
+          );
+        }
+        if (data.roomCount > category.reportedRoomCount) {
+          throw new BookingValidationError(
+            "Requested room count exceeds the category's reported room count."
+          );
+        }
+
+        if (
+          data.adultCount > category.maxAdults * data.roomCount ||
+          data.childCount > category.maxChildren * data.roomCount ||
+          data.adultCount + data.childCount >
+            category.maxOccupancy * data.roomCount
+        ) {
+          throw new BookingValidationError(
+            "Guest count exceeds the selected category's occupancy limit."
+          );
+        }
+
+        const booking = await tx.booking.create({
+          data: {
+            publicReference: publicBookingReference(),
+            publicRequestToken: data.submissionToken,
+            status: "PENDING_CONFIRMATION",
+            source: "PUBLIC",
+            checkInDate,
+            checkOutDate,
+            adultCount: data.adultCount,
+            childCount: data.childCount,
+            roomCount: data.roomCount,
+            requestedRoomCategoryId: category.id,
+            primaryGuestFirstName: data.primaryGuestFirstName,
+            primaryGuestLastName: data.primaryGuestLastName,
+            primaryGuestEmail: data.primaryGuestEmail.toLowerCase(),
+            primaryGuestPhone: data.primaryGuestPhone,
+          },
+          select: { id: true, publicReference: true },
+        });
+
+        await tx.bookingStatusHistory.create({
+          data: {
+            bookingId: booking.id,
+            fromStatus: null,
+            toStatus: "PENDING_CONFIRMATION",
+            reason: "Guest submitted a booking request for administrator review.",
+            bookingVersion: 1,
+          },
+        });
+
+        return {
+          publicReference: booking.publicReference,
+          duplicate: false,
+        };
+      },
+      { isolationLevel: "Serializable" }
+    );
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      (error.code === "P2002" || error.code === "P2034")
+    ) {
+      const priorRequest = await prisma.booking.findUnique({
+        where: { publicRequestToken: data.submissionToken },
+        select: { publicReference: true },
+      });
+      if (priorRequest) {
+        return { publicReference: priorRequest.publicReference, duplicate: true };
+      }
+    }
+    throw error;
+  }
 }
 
 async function requireActiveAdministrator(

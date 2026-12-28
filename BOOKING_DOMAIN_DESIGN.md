@@ -250,11 +250,11 @@ No hold duration or cancellation window should be invented by this design.
 
 Use integers for all UGX values. Do not use floating-point arithmetic or store money as a decimal in JavaScript calculations.
 
-The initial implementation should have one authoritative room-rate source: `RoomCategory.baseRateUgx` and `extraGuestRateUgx` in the existing Prisma schema.
+Keva confirms nightly category rate bands: Standard UGX 100,000–120,000 and Deluxe UGX 120,000–150,000. `RoomCategory.baseRateUgx` can hold one current category nightly rate, but cannot represent a configurable band or rate variants tied to optional services. Stage 2 should add a small configurable rate/package catalog tied to category and optional service selections. Keep it as fallback during transition; the new catalog should be authoritative for resolved quotes, with `baseRateUgx` retained as legacy/default metadata until migrated.
 
-This avoids two simultaneously editable sources of truth. `RoomCategory.baseRateUgx` is the bookable nightly/base rate, and `extraGuestRateUgx` is the configured additional guest charge. The use of those fields must be documented and no future `RoomCategoryRate` table should become active without an approved migration that moves or derives the existing values.
+For transition, `RoomCategory.baseRateUgx` may remain a fallback/default and `extraGuestRateUgx` must stay unused until extra-guest pricing is approved. Once a configurable rate catalog is introduced, it is the sole source for resolved quotes; do not read active rates from both sources.
 
-`RoomCategoryRate` should be deferred until date-effective or seasonal rates are actually required. When introduced, it becomes authoritative and the existing fields should become compatibility metadata or be removed only through a separate migration. A mixed mode in which both sources are active must not be supported.
+The configurable category rate catalogue is the planned authoritative source for resolved quotes. `RoomCategory.baseRateUgx` remains a migration-compatible fallback only until the catalogue is populated and switched on; it must not be read as a parallel active source. `RoomCategory.extraGuestRateUgx` is not used in calculations unless management approves an extra-guest pricing policy. If date-effective or seasonal rates are later required, add those capabilities to the catalogue rather than activating a second rate source.
 
 For the initial implementation, recommended entities are:
 
@@ -269,7 +269,9 @@ Existing `Offer` fields may be reused or extended to identify an offer, but the 
 
 A future pricing engine should support:
 
-- base room-category rate;
+- configurable nightly rate by room category, including multiple management-configured rate options within the confirmed bands;
+- optional chargeable services and amenities, represented as selectable charge lines or included packages; breakfast can support either selection or inclusion once policy is confirmed;
+- configurable long-stay discount rules with eligibility, threshold and calculation fields, populated only after management confirms the rule;
 - date-effective rate overrides;
 - additional guest charges;
 - package or promotional offers;
@@ -461,7 +463,7 @@ The following model names are recommendations, not implementations.
 
 #### `RoomCategory`
 
-Use for category-level capacity, occupancy and description. In the initial implementation, `baseRateUgx` and `extraGuestRateUgx` are authoritative bookable rates. Future effective-date rates must replace these fields as a single source; they must not be maintained as a second active source.
+Use for category-level capacity, occupancy and description. `baseRateUgx` is a transition fallback only and is not authoritative once the configurable rate catalogue is active. Do not use `extraGuestRateUgx` unless management approves extra-guest pricing.
 
 #### `Room`
 
@@ -578,7 +580,7 @@ This table gives availability queries and concurrent room reservation straightfo
 
 Purpose: future effective date-based category rates. This model is deferred for the initial implementation.
 
-When date-effective pricing becomes necessary, it should replace `RoomCategory.baseRateUgx` and `extraGuestRateUgx` as the authoritative source. Do not maintain two active sources simultaneously.
+The configurable rate catalogue is authoritative for resolved quotes. `RoomCategory.baseRateUgx` is transition metadata/fallback only, and `extraGuestRateUgx` remains unused pending an approved policy. Do not maintain two active rate sources.
 
 Recommended fields:
 
@@ -767,7 +769,7 @@ Recommended transaction sequence:
 10. Append status history and audit records.
 11. Commit once.
 
-A failed uniqueness insert or overlap constraint must return a clear “inventory changed” result rather than a generic server error.
+A failed uniqueness insert or overlap constraint must return a clear â€œinventory changedâ€ result rather than a generic server error.
 
 If no PostgreSQL constraint covers the final inventory state, concurrent requests can create a double booking. Application-level availability checks are not sufficient.
 
@@ -833,7 +835,7 @@ These exclusions reduce complexity without removing the ability to add future mo
 
 The following decisions must be resolved with Keva Hotel before implementation:
 
-1. Final room categories, room counts, occupancy limits, and room naming/numbering.
+1. Actual physical room identifiers; maximum adult and child occupancy by category; and confirmation whether all reported facilities are available in both categories. Confirmed inventory: 8 Standard and 4 Deluxe (12 total). Standard is smaller with a 5 × 6 bed; Deluxe is larger with a 6 × 6 bed. Nightly bands: Standard UGX 100,000–120,000 and Deluxe UGX 120,000–150,000.
 2. Official check-in and check-out times.
 3. Whether booking status starts as pending or confirmed for cash, Mobile Money and card bookings.
 4. How long any pending booking or cash reservation hold lasts.
@@ -844,7 +846,7 @@ The following decisions must be resolved with Keva Hotel before implementation:
 9. VAT, local hotel levy, service charges and whether they are applicable by booking or charge type.
 10. Deposit, prepayment and final-payment rules for each payment method.
 11. Which additional guest charges or child/adult pricing rules apply.
-12. Discount and promotional offer validity rules.
+12. Breakfast inclusion/optional/separate-charge status and price; exact mapping of rate points to amenities/services; long-stay discount eligibility, duration thresholds and calculation method; conference room equipment, facilities and pricing.
 13. Approval of physical room allocation at booking/confirmation as the initial policy, unless operations identifies a compelling category-level hold requirement.
 14. Whether out-of-service, cleaning and maintenance rooms need separate operational statuses.
 15. Whether multiple rooms per booking can include different categories.

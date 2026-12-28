@@ -1,112 +1,156 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import PageHero from "@/components/hotel-template/PageHero";
-import ParallaxImage from "@/components/hotel-template/ParallaxImage";
+import { getPublicRoomCatalogue } from "@/lib/public-room-catalogue";
 
 const serif = { fontFamily: "var(--font-aurelia-serif)" } as const;
-const IMG = "/images";
 
 export const metadata: Metadata = {
-  title: "Rooms & Suites — Aurelia",
+  title: "Rooms | Keva Hotel",
   description:
-    "Twenty-two rooms, suites and villas carved into the cliffside, each opening to the sea.",
+    "Explore Keva Hotel's Standard and Deluxe self-contained rooms in Uganda.",
 };
 
-const rooms = [
-  {
-    name: "Garden Room",
-    img: "room-garden",
-    rate: "from €420",
-    size: "32 m²",
-    sleeps: "2 guests",
-    desc: "A serene retreat opening onto a private patio and the scent of the gardens. Cool stone, natural linen, and quiet mornings.",
-    features: ["Private patio", "Garden view", "King bed", "Rain shower"],
-  },
-  {
-    name: "Sea View Suite",
-    img: "room-seaview",
-    rate: "from €680",
-    size: "48 m²",
-    sleeps: "2–3 guests",
-    desc: "A canopy bed, a wall of glass, and a balcony that hangs over the blue. The horizon is the only thing on the agenda.",
-    features: ["Furnished balcony", "Full sea view", "Soaking tub", "Lounge area"],
-  },
-  {
-    name: "Cliffside Villa",
-    img: "room-villa",
-    rate: "from €1,200",
-    size: "85 m²",
-    sleeps: "2–4 guests",
-    desc: "Your own stretch of cliff: a private plunge pool, a sun terrace, and total seclusion above the water.",
-    features: ["Private plunge pool", "Sun terrace", "Two rooms", "Butler service"],
-  },
-  {
-    name: "The Penthouse",
-    img: "room-penthouse",
-    rate: "from €2,400",
-    size: "140 m²",
-    sleeps: "2–4 guests",
-    desc: "The top of Aurelia. Panoramic glass on every side, a freestanding stone tub at the window, and the whole coast at your feet.",
-    features: ["360° sea views", "Stone soaking tub", "Private terrace", "Full butler service"],
-  },
-];
+export const dynamic = "force-dynamic";
 
-export default function RoomsPage() {
+const ugx = new Intl.NumberFormat("en-UG", {
+  style: "currency",
+  currency: "UGX",
+  maximumFractionDigits: 0,
+});
+
+export default async function RoomsPage() {
+  const catalogue = await getPublicRoomCatalogue();
+
   return (
-    <>
-      <PageHero img={`${IMG}/room-seaview.jpg`} eyebrow="Stay" title="Rooms & Suites" />
-
-      <section className="max-w-[1280px] mx-auto px-6 md:px-10 py-20 md:py-28 text-center">
-        <p className="text-[#1A1A1A]/70 text-lg md:text-xl leading-relaxed max-w-2xl mx-auto" style={serif}>
-          Twenty-two rooms, suites, and villas carved into the cliffside — each one
-          opening to the sea, each one its own kind of quiet.
+    <main>
+      <section className="bg-[#F2ECE1] px-6 py-20 text-center md:px-10 md:py-28">
+        <p className="mb-5 text-xs uppercase tracking-[0.24em] text-[#6E572E]">
+          Stay at Keva
+        </p>
+        <h1 className="text-4xl font-light md:text-6xl" style={serif}>
+          Rooms
+        </h1>
+        <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-[#1A1A1A]/75 md:text-lg">
+          Choose from two self-contained room categories. Contact the hotel to
+          confirm dates and the applicable rate.
         </p>
       </section>
 
-      <div className="space-y-24 md:space-y-32 pb-28">
-        {rooms.map((r, i) => (
-          <section key={r.name} className="max-w-[1280px] mx-auto px-6 md:px-10">
-            <div className="grid lg:grid-cols-2 gap-12 lg:gap-20 items-center">
-              <ParallaxImage
-                src={`${IMG}/${r.img}.jpg`}
-                alt={r.name}
-                className={`aspect-[3/2] ${i % 2 === 1 ? "lg:order-2" : ""}`}
-                range={50}
-              />
-              <div>
-                <div className="flex items-baseline justify-between mb-5">
-                  <h2 className="text-3xl md:text-4xl font-light" style={serif}>
-                    {r.name}
+      <section
+        aria-label="Room categories"
+        className="mx-auto grid max-w-[1280px] gap-8 px-6 py-16 md:px-10 md:py-24 lg:grid-cols-2"
+      >
+        {catalogue.categories.map((category) => (
+          <article
+            key={category.slug}
+            className="overflow-hidden border border-[#E7E1D6] bg-[#FBF9F4]"
+          >
+            {category.imageUrl ? (
+              <div className="relative aspect-[3/2]">
+                <Image
+                  src={category.imageUrl}
+                  alt={`${category.name} room at Keva Hotel`}
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  className="object-cover"
+                />
+              </div>
+            ) : (
+              <div
+                aria-hidden="true"
+                className="flex aspect-[3/2] items-center justify-center bg-[#F2ECE1] text-sm uppercase tracking-[0.18em] text-[#5B554B]"
+              >
+                Keva Hotel · {category.name}
+              </div>
+            )}
+
+            <div className="p-6 md:p-9">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.18em] text-[#6E572E]">
+                    {category.reportedRoomCount} rooms
+                  </p>
+                  <h2 className="mt-2 text-3xl font-light md:text-4xl" style={serif}>
+                    {category.name}
                   </h2>
-                  <span className="text-[#A8884F] text-sm uppercase tracking-[0.14em]">
-                    {r.rate}
+                </div>
+                <p className="text-right text-sm leading-6 text-[#4E4A43]">
+                  Reported nightly range
+                  <br />
+                  <span className="font-medium text-[#1A1A1A]">
+                    {ugx.format(category.minimumNightlyRateUgx)}–
+                    {ugx.format(category.maximumNightlyRateUgx)}
                   </span>
-                </div>
-                <p className="text-[#1A1A1A]/70 text-lg leading-relaxed mb-6 max-w-xl">
-                  {r.desc}
                 </p>
-                <div className="flex gap-8 text-sm text-[#1A1A1A]/55 mb-8">
-                  <span>{r.size}</span>
-                  <span>{r.sleeps}</span>
+              </div>
+
+              <p className="mt-5 leading-relaxed text-[#1A1A1A]/75">
+                {category.description ||
+                  "Fully self-contained accommodation. Contact the hotel for room details."}
+              </p>
+
+              <dl className="mt-6 grid grid-cols-2 gap-4 border-y border-[#E7E1D6] py-5 text-sm">
+                <div>
+                  <dt className="text-[#5B554B]">Bed size</dt>
+                  <dd className="mt-1 font-medium">{category.bedConfiguration}</dd>
                 </div>
-                <ul className="grid grid-cols-2 gap-y-2 gap-x-4 mb-8 max-w-md">
-                  {r.features.map((f) => (
-                    <li key={f} className="text-sm flex items-center gap-2">
-                      <span className="text-[#A8884F]">&#10003;</span> {f}
+                <div>
+                  <dt className="text-[#5B554B]">Room size</dt>
+                  <dd className="mt-1 font-medium">
+                    {category.isLarger ? "Larger room" : "Standard room"}
+                  </dd>
+                </div>
+              </dl>
+
+              {category.amenities.length > 0 ? (
+                <ul className="mt-5 flex flex-wrap gap-2" aria-label="Configured facilities">
+                  {category.amenities.map((amenity) => (
+                    <li
+                      key={amenity}
+                      className="border border-[#E7E1D6] px-3 py-2 text-xs text-[#4E4A43]"
+                    >
+                      {amenity}
                     </li>
                   ))}
                 </ul>
-                <Link
-                  href="/#book"
-                  className="inline-block text-xs uppercase tracking-[0.2em] border border-[#1A1A1A] px-7 py-4 hover:bg-[#1A1A1A] hover:text-[#FBF9F4] transition-colors"
-                >
-                  Reserve this room
-                </Link>
-              </div>
+              ) : (
+                <p className="mt-5 text-sm leading-relaxed text-[#5B554B]">
+                  TV, air conditioning, shower, toilet and wardrobe are reported
+                  at the hotel. Availability by room category is not confirmed.
+                </p>
+              )}
+
+              <p className="mt-5 text-xs leading-relaxed text-[#5B554B]">
+                The range is indicative; it is not a selectable rate. Confirm the
+                final price and availability with the hotel.
+              </p>
+              <Link
+                href={`/book?category=${encodeURIComponent(category.slug)}`}
+                className="mt-7 inline-flex min-h-12 items-center border border-[#1A1A1A] px-6 text-xs uppercase tracking-[0.16em] transition-colors hover:bg-[#1A1A1A] hover:text-[#FBF9F4] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6E572E]"
+              >
+                Request {category.name}
+              </Link>
             </div>
-          </section>
+          </article>
         ))}
-      </div>
-    </>
+      </section>
+
+      {!catalogue.databaseCatalogueAvailable && (
+        <p className="mx-auto mb-12 max-w-3xl px-6 text-center text-sm text-[#5B554B]" role="status">
+          Catalogue descriptions, images and category facilities are temporarily
+          unavailable. The confirmed room facts above are shown while the hotel
+          catalogue connection is restored.
+        </p>
+      )}
+
+      <section className="bg-[#F2ECE1] px-6 py-12 text-center md:px-10">
+        <p className="mx-auto max-w-3xl text-sm leading-relaxed text-[#4E4A43]">
+          Reported facilities include television, air conditioning, shower,
+          toilet and wardrobe. Keva has not confirmed which facilities are
+          available in each category.
+        </p>
+      </section>
+    </main>
   );
 }

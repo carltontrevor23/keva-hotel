@@ -57,11 +57,14 @@ model RoomCategory {
   name              String
   shortDescription  String?
   description       String
-  baseRateUgx       Int
+  baseRateUgx       Int?
   extraGuestRateUgx Int      @default(0)
   maxAdults         Int
   maxChildren       Int      @default(0)
   maxOccupancy      Int
+  reportedRoomCount Int?
+  displayRateMinUgx Int?
+  displayRateMaxUgx Int?
   sizeSqm           Int?
   bedConfiguration  String?
   imageUrl          String?
@@ -73,6 +76,8 @@ model RoomCategory {
   rooms                  Room[]
   amenities              RoomCategoryAmenity[]
   offers                 Offer[]
+  roomRates              RoomRate[]
+  bookingRoomRequests    BookingRoomRequest[]
   bookingRoomAllocations BookingRoomAllocation[]
   bookingPreferences     Booking[]
 
@@ -275,6 +280,7 @@ model RateLimit {
 model Booking {
   id                      String        @id @default(cuid())
   publicReference         String        @unique
+  publicRequestToken      String?       @unique
   status                  BookingStatus @default(PENDING_CONFIRMATION)
   source                  BookingSource @default(ADMIN)
   checkInDate             DateTime      @db.Date
@@ -309,6 +315,8 @@ model Booking {
   checkedOutBy          User?                   @relation("BookingCheckedOutBy", fields: [checkedOutById], references: [id], onDelete: SetNull)
   noShowBy              User?                   @relation("BookingNoShowBy", fields: [noShowById], references: [id], onDelete: SetNull)
   allocations           BookingRoomAllocation[]
+  roomRequests          BookingRoomRequest[]
+  priceSnapshots        BookingPriceSnapshot[]
   statusHistory         BookingStatusHistory[]
 
   @@index([status, checkInDate])
@@ -321,6 +329,7 @@ model Booking {
 model BookingRoomAllocation {
   id             String                  @id @default(cuid())
   bookingId      String
+  bookingRoomRequestId String?
   roomCategoryId String
   roomId         String
   checkInDate    DateTime                @db.Date
@@ -337,13 +346,19 @@ model BookingRoomAllocation {
   updatedAt      DateTime                @updatedAt
 
   booking      Booking           @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  bookingRoomRequest BookingRoomRequest? @relation(fields: [bookingRoomRequestId, bookingId, roomCategoryId], references: [id, bookingId, roomCategoryId], onDelete: Restrict)
   roomCategory RoomCategory      @relation(fields: [roomCategoryId], references: [id], onDelete: Restrict)
   room         Room              @relation(fields: [roomId, roomCategoryId], references: [id, categoryId], onDelete: Restrict)
   assignedBy   User              @relation("AllocationAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
   releasedBy   User?             @relation("AllocationReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
   roomNights   BookedRoomNight[]
+  priceLines   BookingRoomPriceLine[]
 
   @@unique([id, roomId])
+  @@unique([id, bookingRoomRequestId])
+  @@unique([bookingRoomRequestId, bookingId, roomCategoryId])
+  @@unique([id, bookingRoomRequestId, bookingId, roomCategoryId])
+  @@unique([bookingRoomRequestId])
   @@index([bookingId, status])
   @@index([roomId, status, checkInDate, checkOutDate])
   @@index([roomCategoryId, status])
@@ -387,4 +402,185 @@ model BookingStatusHistory {
   @@index([bookingId, createdAt])
   @@index([actorId, createdAt])
   @@index([toStatus, createdAt])
+}
+
+model BookingRoomRequest {
+  id             String   @id @default(cuid())
+  bookingId      String
+  requestNumber  Int
+  roomCategoryId String
+  adultCount     Int
+  childCount     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  booking      Booking             @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  roomCategory RoomCategory        @relation(fields: [roomCategoryId], references: [id], onDelete: Restrict)
+  allocation   BookingRoomAllocation?
+  priceLines   BookingRoomPriceLine[]
+  serviceLines BookingPriceServiceLine[]
+
+  @@unique([bookingId, requestNumber])
+  @@unique([id, bookingId, roomCategoryId])
+  @@index([roomCategoryId, bookingId])
+}
+
+model RoomRate {
+  id             String   @id @default(cuid())
+  roomCategoryId String
+  code           String
+  name           String
+  description    String?
+  nightlyRateUgx Int
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  roomCategory RoomCategory @relation(fields: [roomCategoryId], references: [id], onDelete: Restrict)
+  includedServices RateService[]
+  priceLines BookingRoomPriceLine[]
+
+  @@unique([roomCategoryId, code])
+  @@unique([id, roomCategoryId])
+  @@index([roomCategoryId, isActive])
+}
+
+model Service {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  name         String
+  description  String?
+  unitPriceUgx Int?
+  billingBasis String?
+  isOptional   Boolean  @default(false)
+  isActive     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  includedIn RateService[]
+  priceLines BookingPriceServiceLine[]
+
+  @@index([isActive, isOptional])
+}
+
+model RateService {
+  roomRateId String
+  serviceId  String
+  createdAt  DateTime @default(now())
+
+  roomRate RoomRate @relation(fields: [roomRateId], references: [id], onDelete: Restrict)
+  service  Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@id([roomRateId, serviceId])
+  @@index([serviceId])
+}
+
+model DiscountRule {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  name            String
+  description     String?
+  ruleKind        String?
+  minimumNights   Int?
+  discountValue   Int?
+  eligibilityData Json?
+  isActive        Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  discountLines BookingDiscountLine[]
+
+  @@index([isActive])
+}
+
+model BookingPriceSnapshot {
+  id                String   @id @default(cuid())
+  bookingId         String
+  version           Int
+  currency          String   @default("UGX")
+  numberOfNights    Int
+  roomSubtotalUgx   Int
+  serviceTotalUgx   Int
+  discountUgx       Int      @default(0)
+  grandTotalUgx     Int
+  calculationCode   String
+  calculationVersion Int
+  acceptedAt        DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  booking       Booking                   @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  roomPriceLines BookingRoomPriceLine[]
+  serviceLines  BookingPriceServiceLine[]
+  discountLines BookingDiscountLine[]
+
+  @@unique([bookingId, version])
+  @@unique([id, bookingId])
+  @@index([bookingId, acceptedAt])
+}
+
+model BookingRoomPriceLine {
+  id                   String   @id @default(cuid())
+  priceSnapshotId      String
+  bookingId            String
+  bookingRoomRequestId String
+  allocationId         String?
+  requestNumber        Int
+  roomCategoryId       String
+  roomCategoryName     String
+  roomCategorySlug     String
+  roomRateId           String
+  roomRateName         String
+  stayDate             DateTime @db.Date
+  nightlyRateUgx       Int
+  lineTotalUgx         Int
+  createdAt            DateTime @default(now())
+
+  priceSnapshot BookingPriceSnapshot @relation(fields: [priceSnapshotId, bookingId], references: [id, bookingId], onDelete: Restrict)
+  roomRequest   BookingRoomRequest    @relation(fields: [bookingRoomRequestId, bookingId, roomCategoryId], references: [id, bookingId, roomCategoryId], onDelete: Restrict)
+  roomRate      RoomRate              @relation(fields: [roomRateId, roomCategoryId], references: [id, roomCategoryId], onDelete: Restrict)
+  allocation    BookingRoomAllocation? @relation(fields: [allocationId, bookingRoomRequestId, bookingId, roomCategoryId], references: [id, bookingRoomRequestId, bookingId, roomCategoryId], onDelete: Restrict)
+
+  @@unique([priceSnapshotId, bookingRoomRequestId, stayDate])
+  @@index([priceSnapshotId, stayDate])
+  @@index([roomRateId])
+}
+
+model BookingPriceServiceLine {
+  id                   String   @id @default(cuid())
+  priceSnapshotId      String
+  serviceId            String?
+  bookingRoomRequestId String?
+  serviceCode          String
+  serviceName          String
+  isIncluded           Boolean  @default(false)
+  inclusionSource      String
+  quantity             Int      @default(1)
+  unitPriceUgx         Int      @default(0)
+  billingBasis         String?
+  lineTotalUgx         Int      @default(0)
+  createdAt            DateTime @default(now())
+
+  priceSnapshot BookingPriceSnapshot @relation(fields: [priceSnapshotId], references: [id], onDelete: Restrict)
+  service       Service?              @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  roomRequest   BookingRoomRequest?   @relation(fields: [bookingRoomRequestId], references: [id], onDelete: SetNull)
+
+  @@index([priceSnapshotId])
+  @@index([serviceId])
+}
+
+model BookingDiscountLine {
+  id             String   @id @default(cuid())
+  priceSnapshotId String
+  discountRuleId String?
+  ruleCode       String
+  ruleName       String
+  calculationDescription String
+  discountAmountUgx Int
+  createdAt      DateTime @default(now())
+
+  priceSnapshot BookingPriceSnapshot @relation(fields: [priceSnapshotId], references: [id], onDelete: Restrict)
+  discountRule  DiscountRule? @relation(fields: [discountRuleId], references: [id], onDelete: SetNull)
+
+  @@index([priceSnapshotId])
+  @@index([discountRuleId])
 }

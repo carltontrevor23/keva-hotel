@@ -24,7 +24,7 @@ Approved architectural decision:
 | `UserRole` | Existing `ADMIN` and `STAFF` authorization |
 | `Session` | Better Auth server session |
 
-The existing `RoomCategory.baseRateUgx` and `RoomCategory.extraGuestRateUgx` fields remain the authoritative initial source of bookable rates. No date-effective `RoomCategoryRate` model should be added in the first implementation.
+`RoomCategory.baseRateUgx` can represent one current nightly category rate but cannot represent Keva confirmed within-category rate bands or rates tied to optional services. `extraGuestRateUgx` must not be used as a pricing policy: extra-guest pricing remains unconfirmed. Stage 2 should add a minimal configurable category rate/package catalog and optional service selections; resolved amounts must be snapshotted. Keep `baseRateUgx` as a migration-compatible fallback until the new catalog is populated and designated authoritative. Do not create overlapping active pricing sources.
 
 ### Existing constraints and relationships
 
@@ -39,8 +39,8 @@ The existing `RoomCategory.baseRateUgx` and `RoomCategory.extraGuestRateUgx` fie
 ### Existing fields that require coordination
 
 - `RoomCategory.maxAdults`, `maxChildren` and `maxOccupancy` are the limits that booking validation must enforce.
-- `RoomCategory.baseRateUgx` must be read server-side for the initial price snapshot.
-- `RoomCategory.extraGuestRateUgx` must be read server-side for initial extra-guest calculations only if the approved policy permits extra-guest charges.
+- After the configurable rate catalogue is activated, it is the sole source of rates for quotes and snapshots; `RoomCategory.baseRateUgx` is only a transition fallback and must not be read in parallel.
+- `RoomCategory.extraGuestRateUgx` must not be used in calculations unless management approves an extra-guest pricing policy.
 - `Room.isActive` is the only first-version room availability flag.
 - `Offer.discountPercent`, `discountAmountUgx`, `packagePriceUgx`, and validity fields are proposed sources only. Resolved values must be copied into immutable booking snapshots.
 - No existing model currently creates a conflict with the proposed booking models.
@@ -59,26 +59,16 @@ This composite key supports a composite foreign key from `BookingRoomAllocation`
 
 Existing authentication and catalog migrations must not be rewritten or reset.
 
-## 2. Proposed initial database model overview
+## 2. Planned architecture and implementation stages
 
-The initial implementation should include:
+The overall planned architecture contains booking/inventory, pricing, payment, operational-note and audit capabilities. This list describes the eventual domain, not authorization to implement every model in the first stage.
 
-- `Booking`
-- booking guest fields attached directly to `Booking`
-- `BookingRoomAllocation`
-- `BookedRoomNight`
-- `BookingPriceSnapshot`
-- `BookingRoomPriceLine`
-- `BookingChargeLine`
-- `PaymentObligation`
-- `PaymentAttempt`
-- `PaymentCollection`
-- `Refund`
-- `BookingStatusHistory`
-- `OperationalNote`
-- `AuditRecord`
+- **Implemented Stage 1:** `Booking`, booking guest fields, `BookingRoomAllocation`, `BookedRoomNight` and `BookingStatusHistory`.
+- **Proposed Stage 2:** `BookingRoomRequest`, `RoomRate`, `Service`, `RateService`, inactive `DiscountRule` foundation, `BookingPriceSnapshot`, `BookingRoomPriceLine`, `BookingPriceServiceLine` and future `BookingDiscountLine` storage for approved discounts.
+- **Deferred Stage 3:** `PaymentObligation`, `PaymentAttempt`, `PaymentCollection` and `Refund`.
+- **Deferred Stage 4:** `OperationalNote` and `AuditRecord` additions beyond audit records already present in the implemented foundation.
 
-Reusable `Guest`, `BookingGuest`, date-effective `RoomCategoryRate`, gateway-specific provider models and card token storage are not first-version models.
+Stage 2 does not authorize payment models, payment integrations, booking UI or actual long-stay discount application. Reusable `Guest` and `BookingGuest`, date-effective rate tables, gateway-specific provider models and card token storage remain deferred.
 
 ## 3. Mermaid relationship diagram
 
@@ -92,11 +82,18 @@ erDiagram
     User ||--o{ Booking : "creates"
     Booking ||--o{ BookingRoomAllocation : "has"
     BookingRoomAllocation ||--o{ BookedRoomNight : "reserves"
+    Booking ||--o{ BookingRoomRequest : "requests"
+    BookingRoomRequest o|--o| BookingRoomAllocation : "optional allocation"
 
-    Booking ||--o| BookingPriceSnapshot : "has"
+    Booking ||--o{ BookingPriceSnapshot : "has versions"
     BookingPriceSnapshot ||--o{ BookingRoomPriceLine : "has"
-    BookingPriceSnapshot ||--o{ BookingChargeLine : "has"
-    BookingRoomAllocation ||--o{ BookingRoomPriceLine : "priced room"
+    BookingRoomRequest ||--o{ BookingRoomPriceLine : "priced as"
+    BookingPriceSnapshot ||--o{ BookingPriceServiceLine : "has"
+    BookingPriceSnapshot ||--o{ BookingDiscountLine : "has"
+    RoomCategory ||--o{ RoomRate : "offers"
+    RoomRate ||--o{ RateService : "includes"
+    Service ||--o{ RateService : "included by"
+    BookingRoomAllocation o|--o{ BookingRoomPriceLine : "optional allocation"
 
     Booking ||--o{ PaymentObligation : "owes"
     PaymentObligation o|--o{ PaymentAttempt : "may fund"
@@ -123,7 +120,6 @@ enum BookingStatus {
   CHECKED_OUT
   CANCELLED
   NO_SHOW
-  EXPIRED
 }
 
 enum BookingSource {
@@ -158,7 +154,6 @@ enum PaymentAttemptStatus {
   SUCCEEDED
   FAILED
   CANCELLED
-  EXPIRED
 }
 
 enum RefundStatus {
@@ -172,12 +167,11 @@ enum RefundStatus {
 enum RoomNightReleaseReason {
   CANCELLATION
   REALLOCATION
-  EXPIRATION
   ADMIN_CORRECTION
 }
 ```
 
-Enums are not policies. Hold status, cancellation policy and refund policy remain outside enum values until confirmed.
+Enums are not policies. Do not add or use expiry states/reasons until an expiry policy is approved. The current Prisma schema already contains `BookingStatus.EXPIRED` and `RoomNightReleaseReason.EXPIRATION`; this plan leaves those existing schema members untouched and treats them as inactive. Hold status, cancellation policy and refund policy remain outside enum values until confirmed.
 
 ## 5. Detailed model definitions
 
@@ -228,7 +222,8 @@ model Booking {
 Recommended relationships:
 
 - `createdBy User?` for internal creation.
-- `requestedRoomCategory RoomCategory?` for pending booking preference.
+- `requestedRoomCategory RoomCategory?` and `roomCount` are the existing Stage 1 single-category/count fields; they cannot represent a mixed-category request and are not sufficient as the Stage 2 identity of each requested room.
+- `roomRequests BookingRoomRequest[]` for the stable per-room requests added by Stage 2. New multi-room requests use one request row per requested physical room; the parent `roomCount` can be checked against the request count but does not identify rows.
 - `cancelledBy`, `checkedInBy`, `checkedOutBy`, `noShowBy` optional User relations.
 - `allocations BookingRoomAllocation[]`
 - `priceSnapshots BookingPriceSnapshot[]`
@@ -255,6 +250,12 @@ Database constraints:
 - the product's date representation must remain a PostgreSQL `DATE`, not a timestamp.
 
 No guest profile model is required. Guest fields are captured as a booking-time snapshot and must not be updated by staff; administrator corrections require an explicit audit entry and versioned booking change policy.
+
+### `BookingRoomRequest`
+
+`roomCount` plus one `requestedRoomCategoryId` cannot represent multiple requested rooms across different categories. Add one `BookingRoomRequest` per requested room, with stable ID, booking ID, one-based `requestNumber`, room category ID, and the per-room adult/child counts needed for later allocation validation. Enforce unique `(bookingId, requestNumber)`. The request ID persists through allocation and every snapshot version; an additive nullable `bookingRoomRequestId` link on `BookingRoomAllocation` associates a physical allocation to its request while preserving existing Stage 1 allocation rows and behavior. Category-level pricing can operate before that link is populated.
+
+`BookingRoomPriceLine` references `bookingRoomRequestId` and copies `requestNumber` and category details into each snapshot. One request can therefore have one nightly line per stay date in each snapshot version. This is the smallest sound representation for multiple rooms and categories; it avoids guessing room identity from category/count combinations.
 
 ### Pending and confirmed inventory behavior
 
@@ -315,6 +316,7 @@ Add `@@unique([id, roomId])` to `BookingRoomAllocation` so a room-night can use 
 Recommended relationships:
 
 - `booking Booking`
+- optional `bookingRoomRequest BookingRoomRequest?` added as a nullable Stage 2 association to preserve legacy Stage 1 rows.
 - `roomCategory RoomCategory`
 - `room Room`
 - `assignedBy User`
@@ -419,10 +421,7 @@ Prisma migration behavior:
 
 ### `BookingPriceSnapshot`
 
-Purpose:
-
-- Immutable accepted or confirmed price snapshot.
-- One authoritative total for a booking in the initial implementation.
+Purpose: immutable, versioned record of the amount and breakdown accepted for a booking. A booking may have zero snapshots while only being quoted, and multiple snapshots after approved repricing.
 
 Recommended fields:
 
@@ -430,113 +429,90 @@ Recommended fields:
 model BookingPriceSnapshot {
   id              String   @id @default(cuid())
   bookingId       String
-  version         Int      @default(1)
+  version         Int
   currency        String   @default("UGX")
+  numberOfNights  Int
   roomSubtotalUgx Int
-  extraGuestUgx   Int      @default(0)
+  serviceTotalUgx Int
   discountUgx     Int      @default(0)
-  chargeUgx       Int      @default(0)
-  taxUgx          Int      @default(0)
   grandTotalUgx   Int
   calculationCode String
-  offerId         String?
-  offerCode       String?
+  calculationVersion Int
   createdById     String?
   createdAt       DateTime @default(now())
 }
 ```
 
-The snapshot is immutable. Corrections require a new snapshot version and audit record; normal application APIs must not update an existing snapshot.
-
-Recommended relationships:
-
-- `booking Booking`
-- `roomPriceLines BookingRoomPriceLine[]`
-- `chargeLines BookingChargeLine[]`
-- `createdBy User?`
-- optional `offer Offer?`
-
-Unique constraint:
-
-- `@@unique([bookingId, version])`
-- A separate index on `bookingId`.
-
-Immutable snapshot creation:
-
-- Create only after server-side availability and occupancy validation.
-- Create at the accepted booking price or confirmation point.
-- Recreate only for an approved, versioned administrative reprice.
-- Snapshot no later than booking creation; do not wait until payment or check-in.
-
-Do not use floating-point arithmetic. Use integer UGX in every field.
+Relationships: `booking Booking`, `roomPriceLines BookingRoomPriceLine[]`, `serviceLines BookingPriceServiceLine[]`, `discountLines BookingDiscountLine[]`, optional `createdBy User?`. Enforce `@@unique([bookingId, version])`. Never update or delete a snapshot through normal APIs; a repricing creates a new version and audit record. Keep only confirmed pricing components in this Stage 2 snapshot; tax, levy, deposits and extra-guest charges are excluded.
 
 ### `BookingRoomPriceLine`
 
-Purpose:
+One line per priced room-request night. It must work before physical allocation, so `allocationId` is nullable and room identity is not required. Each line references the stable `bookingRoomRequestId` and copies the request number, category ID/name/slug, selected rate ID/name, stay date, nightly amount and line total. Enforce uniqueness for `(priceSnapshotId, bookingRoomRequestId, stayDate)`. Relationship: `priceSnapshot BookingPriceSnapshot`; required `roomRequest BookingRoomRequest`; optional `allocation BookingRoomAllocation?` may be attached after physical allocation without changing price facts. Add `@@index([priceSnapshotId, stayDate])` and non-negative amount checks. The stable request ID and sequence are reused when a new accepted price creates a later snapshot version.
 
-- Preserve the nightly or stay-line breakdown and source room category.
+### `BookingPriceServiceLine`
 
-Recommended fields:
+Snapshot one selected service or rate-included service with service ID (nullable for historical resilience), copied code/name, included/optional status, inclusion source, quantity, unit amount, billing basis and resolved amount. Link to `BookingPriceSnapshot`; do not rely on the mutable Service row to render historical prices. Included lines have zero incremental amount and are marked included; separately charged lines preserve the applied unit price.
 
-```prisma
-model BookingRoomPriceLine {
-  id                   String   @id @default(cuid())
-  priceSnapshotId      String
-  allocationId         String
-  stayDate             DateTime @db.Date
-  roomCategoryId       String
-  roomCategoryName     String
-  roomCategorySlug     String
-  roomId               String
-  roomCode             String
-  baseRateUgx          Int
-  extraGuestUgx        Int      @default(0)
-  lineTotalUgx         Int
-  createdAt            DateTime @default(now())
-}
-```
+### `BookingDiscountLine`
 
-Each allocated room-night should have a price line unless the commercial policy explicitly defines a different billing unit. `extraGuestUgx` must be `0` until extra-guest policies are confirmed.
+Future snapshot line for an approved discount: nullable source rule ID, copied rule name/code, copied calculation description and resolved integer UGX discount. No such line is created while long-stay discount policy is unconfirmed or inactive.
 
-Relationships:
+### `Service`
 
-- `priceSnapshot BookingPriceSnapshot`
-- `allocation BookingRoomAllocation`
+Configurable service catalogue entry with stable code, name, active status, optional charge amount (nullable until approved), and a management-configured billing basis. A service without an approved amount cannot be charged. Wi-Fi and breakfast can be catalogued without asserting their inclusion or price. `RateService` determines inclusion for a particular rate; a service may also be offered as an optional paid selection only when its price and selection policy are configured.
 
-Indexes:
+### `RoomRate`
 
-- `@@index([priceSnapshotId])`
-- `@@index([allocationId, stayDate])`
+One named configurable nightly rate option for a `RoomCategory`, with integer UGX nightly amount, active status and optional administrative description. Relationship: `RoomCategory 1—many RoomRate`; `RoomRate many—many Service` through `RateService`. For the initial implementation, the quote selects a specific configured `RoomRate` for each room request and applies that same selected rate to every night in the stay. No date-effective rate selection is implied; that capability is deferred. Rate options represent management-configured choices within confirmed category bands; do not seed invented amounts. Package pricing is a future extension after management confirms package terms; it is outside Stage 2.
 
-Constraint:
+### `RateService`
 
-- `baseRateUgx >= 0`
-- `extraGuestUgx >= 0`
-- `lineTotalUgx >= 0`
+Join model between `RoomRate` and `Service` that declares the service included by that rate. Unique `(roomRateId, serviceId)` prevents duplicate inclusion. At quote time, selected optional service IDs are checked against the selected rate's included service IDs; included IDs are removed from separately chargeable selections, preventing duplicate charges.
 
-### `BookingChargeLine`
-
-Purpose:
-
-- Preserve confirmed discounts and charge components in the immutable price snapshot.
-- It is optional for the smallest initial implementation, but should be included only if the project needs explicit discount/charge data.
-
-Recommended fields:
+Recommended minimal catalogue fields and relations:
 
 ```prisma
-model BookingChargeLine {
+model RoomRate {
   id             String   @id @default(cuid())
-  priceSnapshotId String
-  kind           String
-  code           String?
-  label          String
-  amountUgx      Int
-  isDiscount     Boolean  @default(false)
+  roomCategoryId String
+  code           String
+  name           String
+  nightlyRateUgx Int
+  isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  roomCategory   RoomCategory @relation(fields: [roomCategoryId], references: [id], onDelete: Restrict)
+  includedServices RateService[]
+  @@unique([roomCategoryId, code])
+}
+
+model Service {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  name         String
+  unitPriceUgx Int?
+  billingBasis String?
+  isOptional   Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  includedIn   RateService[]
+}
+
+model RateService {
+  roomRateId String
+  serviceId  String
+  roomRate   RoomRate @relation(fields: [roomRateId], references: [id], onDelete: Restrict)
+  service    Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  @@id([roomRateId, serviceId])
 }
 ```
 
-The initial implementation should not represent tax, levy, deposit or extra-guest rules unless those policies are confirmed. The model should accept future approved charge kinds without inventing values.
+These are proposed future schema shapes only; no schema change is part of this review. Keep `billingBasis` nullable/configurable until management defines how each service is charged. Add package pricing only as a later extension after its terms are confirmed.
+
+### Long-stay discount foundation
+
+Add a configurable `DiscountRule` record with active state, rule kind and nullable eligibility/threshold/calculation fields. Leave it inactive and unapplied until management confirms eligibility, qualifying duration and calculation method. Do not populate percentages, amounts or thresholds. Snapshot a resolved discount only when the rule is approved and active.
+
+The initial implementation must not represent tax, levy, deposit or extra-guest rules. `RoomCategory.extraGuestRateUgx` remains unused unless the extra-guest policy is approved.
 
 Consider a small enum instead of `String` after the stable charge taxonomy is confirmed:
 
@@ -804,49 +780,31 @@ Distinguish history types:
 - `OperationalNote`: operational observations.
 - `AuditRecord`: actors, reasons and before/after entity changes.
 
-## 7. Pricing persistence
+## 7. Stage 2 pricing persistence and calculation
 
-### Initial authoritative rate source
+### Authoritative rate source and transition
 
-Use:
-
-- `RoomCategory.baseRateUgx`
-- `RoomCategory.extraGuestRateUgx`
-
-No date-effective rate table in the first implementation.
+Stage 2 adds a configurable category rate catalogue to represent the confirmed Standard and Deluxe nightly bands and management-defined rate options. Until the catalogue is populated and activated, `RoomCategory.baseRateUgx` may serve as a migration-compatible fallback; after activation it is not read as a parallel source. `RoomCategory.extraGuestRateUgx` remains unused unless management approves an extra-guest pricing policy. Do not add a date-effective rate table as a second active source; extend the catalogue if effective dates are later required.
 
 ### Calculation
 
-Server-side calculation:
+For each `BookingRoomRequest`, the quote selects one specific active `RoomRate` belonging to that request's category and records its ID. That selected rate applies to every night in the initial stay; do not select or vary rates by date. Load that rate's `RateService` inclusions and only explicitly selected optional `Service` entries with approved prices and billing bases. Reject inactive or unavailable choices and any selected service already included in the rate. Do not accept rate IDs, prices, totals or discounts from the browser without server validation.
 
-```text
-room subtotal = sum(active room-night base rates)
-extra guest = sum only if a confirmed policy defines it
-discount = sum approved snapshot discount values
-charge total = sum approved snapshot charge values
-tax total = zero or confirmed charge values only
-grand total = room subtotal + extra guest + charge total + tax total - discount
-```
+For each room and stay night, create an accommodation line from the selected nightly rate. Add each separately chargeable selected service according to its configured billing basis and quantity. Record included services in the quote breakdown with zero incremental amount. Calculate room subtotal as the sum of nightly accommodation lines; service subtotal as the sum of separately chargeable service lines; apply only an approved active discount rule; then calculate grand total as room subtotal plus service subtotal minus discount. All amounts are integer UGX; no taxes, levies, deposits or extra-guest amounts are calculated in Stage 2.
 
-Use integer arithmetic in UGX. No browser-supplied totals, discounts or room prices.
-
-If no confirmed extra-guest or tax policy exists, store `0` and do not present a fictional rule.
+An exact quote requires a valid category, stay dates and configured rate. Actual room IDs and occupancy limits are not needed for a category-level provisional quote, but remain required for production allocation and occupancy validation.
 
 ### Snapshot timing
 
-Create the initial immutable price snapshot:
+Price acceptance is the event that creates the first immutable `BookingPriceSnapshot`. A provisional quote is server-calculated and may be transient; it is not historical. A pending booking can have a quote or accepted snapshot without physical allocations because pricing is category-based. When confirmation follows price acceptance without a price change, retain the existing snapshot and do not create another. If an approved price change is made and accepted, create the next snapshot version and audit record; never update the accepted version.
 
-- after selected rooms and stay dates pass server validation;
-- after room-night allocation reservations are prepared in the same transaction;
-- at booking acceptance or confirmation.
+An immediately confirmed booking receives its first snapshot in the same booking transaction: calculate the server-side quote, accept the price as part of the booking confirmation, create the snapshot and price lines, then commit the booking. Confirmation itself is not a second snapshot trigger. Category/night lines use a stable room-request sequence and nullable allocation link, so a quote can represent multiple requested rooms and categories before physical room assignment.
 
-A preview calculation is transient and never inserted as an accepted snapshot.
-
-Subsequent category or offer changes do not alter snapshots. A deliberate administrative reprice creates a new snapshot version and audit record.
+Subsequent category, service or offer changes do not alter snapshots.
 
 ### Discounts
 
-The existing `Offer` fields may identify a discount, but resolved values must be copied into `BookingChargeLine` or `BookingPriceSnapshot`.
+When an approved discount is eventually applied, copy its rule identity/name and resolved amount into the immutable snapshot/service breakdown; do not rely on mutable `Offer` data for historical totals.
 
 Do not implement package pricing or promotions until their policies are confirmed.
 
@@ -891,7 +849,7 @@ No gateway should be integrated in the database stage.
 
 - Store stay dates in `DateTime @db.Date`.
 - Use `[checkInDate, checkOutDate)`.
-- For a stay of 10–12 January, reserve only 10 January and 11 January.
+- For a stay of 10â€“12 January, reserve only 10 January and 11 January.
 - Check-out date has no room-night reservation.
 
 ### Active reservation uniqueness
@@ -918,9 +876,6 @@ For an immediately confirmed administrator booking or pending-to-confirmed confi
 6. If confirmed, insert physical allocations and room-night rows.
 7. Insert price snapshot and line data, if the stage is implemented.
 8. Create obligations only if approved payment policy exists.
-9. Append status/audit records.
-10. Commit.
-8. Create obligations if policy is confirmed.
 9. Append status/audit records.
 10. Commit.
 
@@ -960,66 +915,21 @@ Staff cannot reassign rooms.
 
 All future migrations should be additive and preserve existing catalog/auth migrations. No migration may reset, truncate or recreate existing tables.
 
-### Stage 1: Booking and inventory foundation
+### Stage 1: Booking and inventory foundation (implemented)
+
+The Stage 1 booking and physical inventory foundation is already present in `prisma/schema.prisma` and the existing migrations. It includes booking lifecycle records, physical room allocations, booked room nights, status history and the active-room-night uniqueness rule. Stage 2 must build on these existing models; do not re-specify or recreate Stage 1 tables or migrations. Existing expiry enum members remain in the schema but are inactive until an expiry policy is approved.
+
+### Stage 2: Configurable pricing and immutable snapshots
 
 Models/enums:
 
-- `BookingStatus`
-- `BookingSource`
-- `RoomAllocationStatus`
-- `RoomNightReleaseReason`
-- `Booking`
-- `BookingRoomAllocation`
-- `BookedRoomNight`
-- `BookingStatusHistory`
-
-Existing files affected:
-
-- `prisma/schema.prisma`
-- a new migration directory and SQL
-- `src/generated/prisma` generated client
-- future server domain modules
-- existing admin/staff route guards remain unchanged
-
-Migration requirements:
-
-- Create enums and tables.
-- Add booking and room foreign keys.
-- Add ordinary indexes.
-- Add partial unique index.
-- Add date and count checks.
-- Add composite room/category foreign-key support if chosen.
-
-Tests:
-
-- Pending booking creates no allocation or room-night rows.
-- Immediate confirmed admin booking allocates room and room-nights atomically.
-- Confirmation fails safely and leaves booking and inventory unchanged when the room-night becomes unavailable.
-- Migration applies to an empty disposable database.
-- Migration status is up to date.
-- Overlapping active room-night insert fails.
-- Cancelled historical room-night can be inactive while a different/new room-night can become active.
-- Reassignment uses a transaction.
-- Concurrent duplicate allocations produce one success.
-- Admin and staff route authorization remains intact.
-
-Dependencies:
-
-- Existing catalog and auth migrations.
-- No payment or price tables.
-
-Recommended first implementation stage:
-
-- Stage 1 only. It proves the inventory and room-allocation invariant before price or payment complexity is introduced.
-
-### Stage 2: Immutable pricing
-
-Models/enums:
-
+- `RoomRate` belongs to `RoomCategory` and is the authoritative configurable nightly rate option.
+- `Service` stores configurable service identity, price and billing basis when approved.
+- `RateService` joins a rate to its included services and has unique `(roomRateId, serviceId)`.
+- `DiscountRule` provides inactive configurable long-stay rule fields; no rule is applied until management approval.
 - `BookingPriceSnapshot`
 - `BookingRoomPriceLine`
-- optional `BookingChargeLine`
-- optional enum for charge kinds
+- `BookingPriceServiceLine` snapshots included and separately charged services.
 
 Existing files affected:
 
@@ -1031,9 +941,12 @@ Existing files affected:
 Migration requirements:
 
 - Price table FKs and unique `(bookingId, version)`.
-- Price line FKs.
+- Rate, service and join-table FKs; unique rate/service inclusion.
+- Snapshot and room/service line FKs; category/night pricing must work while allocations are absent.
 - Amount check constraints.
-- Offer snapshot fields where approved.
+- Snapshot copied rate ID/name, category details, nightly lines, selected/included service details, night count, calculation version, subtotals and grand total.
+- A transition activation mechanism must ensure there is only one authoritative rate source.
+- Do not add payment/refund tables, tax or levy calculation, extra-guest charges, booking UI or unapproved discount application in Stage 2.
 
 Tests:
 
@@ -1045,7 +958,7 @@ Tests:
 
 Dependencies:
 
-- Stage 1 allocation and room-night tables.
+- Existing Stage 1 `Booking` model. Category-level pricing and provisional quotes do not require physical room allocation; the optional allocation link can be populated later when a room is assigned.
 
 ### Stage 3: Payments
 
@@ -1098,7 +1011,7 @@ Models:
 
 Existing status history:
 
-- `BookingStatusHistory` can be included in Stage 1, while audit and operational note tables are added in Stage 4 if staged after core operations.
+- `BookingStatusHistory` is already part of implemented Stage 1. Stage 4 may add audit and operational note tables if they remain outside the core booking implementation.
 
 Existing files affected:
 
@@ -1177,7 +1090,7 @@ Use Vitest for domain and transaction unit/integration tests. Use PostgreSQL int
 - Actual room inventory remains unconfirmed but does not block schema creation or migration testing with synthetic fixtures.
 - No reusable guest profiles in the initial implementation.
 - No date-effective room rates in the initial implementation.
-- Existing room category base and extra guest fields are the initial rate source.
+- The configurable category rate catalogue is the planned authoritative rate source; existing category rate fields are transitional only, and the extra-guest field remains unused unless its policy is approved.
 - PG room-night reservation strategy with active partial uniqueness.
 - Staff cannot edit booking details, room assignments, prices or financial records.
 
@@ -1210,15 +1123,16 @@ Use Vitest for domain and transaction unit/integration tests. Use PostgreSQL int
 
 ### Genuine implementation blockers
 
-Stage 1 blockers:
+Stage 1 status:
 
-- No physical room inventory or room codes are required; migration testing may use synthetic fixtures.
-- The implementation does not need a confirmed hold duration, payment gateway, tax, deposit, cancellation charge or extra-guest policy.
-- Stage 1 may proceed when the booking lifecycle enum, physical allocation transaction and room-night partial unique index are approved.
+- Booking and inventory foundations are implemented. Actual room identifiers and occupancy limits remain necessary before production booking allocation and occupancy validation; they do not block category-level pricing foundations.
+- Hold duration, payment gateway, tax, deposit, cancellation charge and extra-guest policy remain unresolved and are not prerequisites for the Stage 2 pricing foundations described here.
 
-Stage 2 blockers:
+Stage 2 readiness:
 
-- none of Stage 1; pricing implementation additionally requires a confirmed billing unit and any extra-guest/discount/tax rules that should be stored.
+- **Can be implemented now:** rate/service/discount-rule catalogue structures, integer UGX calculation code, duplicate-inclusion prevention, quote breakdowns and immutable snapshot persistence. Room IDs and occupancy limits do not block these foundations, but are required before production allocation and occupancy validation.
+- **Foundation now, activation later:** optional service pricing/billing bases and long-stay rule fields can exist inactive or unpriced. Breakfast inclusion/selection and discount application remain inactive pending management decisions.
+- **Blocked by management decisions:** publishable rate/service combinations require agreed values and applicable services; charging or including breakfast needs its inclusion status and price; discount application needs eligibility, qualifying duration and calculation method; extra-guest pricing needs its own approval. Tax, levies, deposits, refunds and booking UI are outside Stage 2.
 
 Stage 3 blockers:
 
@@ -1230,19 +1144,7 @@ Stage 4 blockers:
 
 ## 14. Recommended first implementation stage
 
-Implement and verify Stage 1: the core booking, physical room allocation and historical room-night inventory tables.
-
-The first stage should exclude:
-
-- payment tables;
-- immutable pricing tables;
-- public booking UI;
-- gateway integration;
-- reusable guest profiles;
-- date-effective room rates;
-- operational or dashboard workflows.
-
-It should add only the booking state, allocations, room-night history, status history and enough audit foundation to prove that physical room inventory cannot be double booked.
+Stage 1 is complete. The next planned implementation is Stage 2 pricing foundations, subject to approval. Stage 2 includes configurable nightly `RoomRate`, `Service` and `RateService` catalogue structures, the inactive discount-rule foundation, and immutable versioned price snapshot and line tables. It excludes payment tables, refunds, gateway integration, public booking UI, reusable guest profiles, date-effective rate selection, package pricing, tax/levy calculations, unapproved extra-guest charges and actual long-stay discount application. Stage 2 must not change the existing Stage 1 inventory behavior.
 
 ## Implementation boundary
 
