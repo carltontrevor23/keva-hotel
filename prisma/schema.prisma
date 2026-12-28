@@ -29,6 +29,7 @@ enum BookingStatus {
   CHECKED_IN
   CHECKED_OUT
   CANCELLED
+  REJECTED
   NO_SHOW
   EXPIRED
 }
@@ -49,6 +50,7 @@ enum RoomNightReleaseReason {
   REALLOCATION
   EXPIRATION
   ADMIN_CORRECTION
+  CHECKOUT
 }
 
 model RoomCategory {
@@ -215,6 +217,8 @@ model User {
   releasedAllocations  BookingRoomAllocation[] @relation("AllocationReleasedBy")
   releasedRoomNights   BookedRoomNight[]       @relation("RoomNightReleasedBy")
   bookingStatusHistory BookingStatusHistory[]
+  createdPriceSnapshots BookingPriceSnapshot[] @relation("BookingPriceSnapshotCreatedBy")
+  operationalNotes      BookingOperationalNote[]
 
   @@index([role, isActive])
   @@map("user")
@@ -318,6 +322,7 @@ model Booking {
   roomRequests          BookingRoomRequest[]
   priceSnapshots        BookingPriceSnapshot[]
   statusHistory         BookingStatusHistory[]
+  operationalNotes      BookingOperationalNote[]
 
   @@index([status, checkInDate])
   @@index([checkInDate, checkOutDate])
@@ -402,6 +407,20 @@ model BookingStatusHistory {
   @@index([bookingId, createdAt])
   @@index([actorId, createdAt])
   @@index([toStatus, createdAt])
+}
+
+model BookingOperationalNote {
+  id        String   @id @default(cuid())
+  bookingId String
+  createdById String
+  note      String
+  createdAt DateTime @default(now())
+
+  booking  Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  createdBy User   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, createdAt])
+  @@index([createdById, createdAt])
 }
 
 model BookingRoomRequest {
@@ -505,10 +524,13 @@ model BookingPriceSnapshot {
   grandTotalUgx     Int
   calculationCode   String
   calculationVersion Int
+  createdById       String?
   acceptedAt        DateTime @default(now())
   createdAt         DateTime @default(now())
 
   booking       Booking                   @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  createdBy     User?                     @relation("BookingPriceSnapshotCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  adminRoomPriceLines BookingRoomAgreedPriceLine[]
   roomPriceLines BookingRoomPriceLine[]
   serviceLines  BookingPriceServiceLine[]
   discountLines BookingDiscountLine[]
@@ -516,6 +538,22 @@ model BookingPriceSnapshot {
   @@unique([bookingId, version])
   @@unique([id, bookingId])
   @@index([bookingId, acceptedAt])
+}
+
+model BookingRoomAgreedPriceLine {
+  id                   String   @id @default(cuid())
+  priceSnapshotId      String
+  requestSequence      Int
+  roomCategoryName     String
+  nightlyRateUgx       Int
+  numberOfNights       Int
+  lineTotalUgx         Int
+  createdAt            DateTime @default(now())
+
+  priceSnapshot BookingPriceSnapshot @relation(fields: [priceSnapshotId], references: [id], onDelete: Restrict)
+
+  @@unique([priceSnapshotId, requestSequence])
+  @@index([priceSnapshotId])
 }
 
 model BookingRoomPriceLine {

@@ -182,6 +182,36 @@ integration("Stage 1 booking inventory", () => {
     ).resolves.toBe(0);
   });
 
+  it("rolls back a new booking when confirmed allocation fails", async () => {
+    const rollbackEmail = `rollback-${ids.admin}@example.com`;
+    await expect(
+      bookingModule.createConfirmedBooking(
+        prisma,
+        ids.admin,
+        {
+          ...baseInput,
+          roomCount: 2,
+          adultCount: 2,
+          requestedRoomCategoryId: ids.category,
+          primaryGuestEmail: rollbackEmail,
+        },
+        [
+          { roomId: ids.rooms[0], adultCount: 1, childCount: 0 },
+          { roomId: ids.rooms[2], adultCount: 1, childCount: 0 },
+        ]
+      )
+    ).rejects.toBeInstanceOf(bookingModule.RoomAllocationUnavailableError);
+
+    await expect(
+      prisma.booking.count({ where: { primaryGuestEmail: rollbackEmail } })
+    ).resolves.toBe(0);
+    await expect(
+      prisma.bookingRoomAllocation.count({
+        where: { booking: { primaryGuestEmail: rollbackEmail } },
+      })
+    ).resolves.toBe(0);
+  });
+
   it("rejects overlapping allocations for an already-reserved room", async () => {
     const overlapInput = {
       ...baseInput,

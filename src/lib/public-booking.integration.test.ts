@@ -183,6 +183,15 @@ integration("public guest booking requests", () => {
     ).rejects.toBeInstanceOf(bookingModule.BookingValidationError);
   });
 
+  it("requires an adult in every requested room for later safe allocation", async () => {
+    await expect(
+      bookingModule.createPublicBookingRequest(
+        prisma,
+        requestInput({ roomCount: 2, adultCount: 1, childCount: 1 })
+      )
+    ).rejects.toBeInstanceOf(bookingModule.BookingValidationError);
+  });
+
   it("stores pending requests without allocations or booked nights", async () => {
     const input = requestInput();
     const result = await bookingModule.createPublicBookingRequest(prisma, input);

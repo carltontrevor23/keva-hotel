@@ -124,7 +124,12 @@ export default function BookRequestForm({
                   className={fieldClass}
                   name="roomCount"
                   value={roomCount}
-                  onChange={(event) => setRoomCount(event.target.value)}
+                  onChange={(event) => {
+                    setRoomCount(event.target.value);
+                    if (Number(adultCount) < Number(event.target.value)) {
+                      setAdultCount(event.target.value);
+                    }
+                  }}
                 >
                   {Array.from({ length: category.maximumRooms }, (_, index) => index + 1).map((count) => (
                     <option key={count} value={count}>{count}</option>
@@ -137,7 +142,7 @@ export default function BookRequestForm({
                   className={fieldClass}
                   name="adultCount"
                   type="number"
-                  min="1"
+                  min={roomCount}
                   max={Number(roomCount) * 2}
                   step="1"
                   required

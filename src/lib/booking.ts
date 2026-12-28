@@ -185,6 +185,11 @@ export async function createPublicBookingRequest(
             "Requested room count exceeds the category's reported room count."
           );
         }
+        if (data.adultCount < data.roomCount) {
+          throw new BookingValidationError(
+            "At least one adult is required for each requested room."
+          );
+        }
 
         if (
           data.adultCount > category.maxAdults * data.roomCount ||
@@ -574,7 +579,7 @@ export async function createConfirmedBooking(
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
+      (error.code === "P2002" || error.code === "P2034")
     ) {
       throw new RoomAllocationUnavailableError();
     }
@@ -608,7 +613,7 @@ export async function confirmPendingBooking(
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
+      (error.code === "P2002" || error.code === "P2034")
     ) {
       throw new RoomAllocationUnavailableError();
     }
@@ -624,26 +629,34 @@ export async function releaseBookingAllocations(
 ) {
   return prisma.$transaction(async (tx) => {
     await requireActiveAdministrator(tx, actorId);
-    const now = new Date();
-
-    await tx.bookedRoomNight.updateMany({
-      where: { roomAllocationId: allocationId, isActive: true },
-      data: {
-        isActive: false,
-        releaseReason: reason,
-        releasedAt: now,
-        releasedById: actorId,
-      },
-    });
-
-    await tx.bookingRoomAllocation.update({
-      where: { id: allocationId },
-      data: {
-        status: "RELEASED",
-        releasedAt: now,
-        releasedById: actorId,
-        releaseReason: reason,
-      },
-    });
+    return releaseBookingAllocationInTransaction(tx, actorId, allocationId, reason);
   });
+}
+
+export async function releaseBookingAllocationInTransaction(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  allocationId: string,
+  reason: "CANCELLATION" | "REALLOCATION" | "EXPIRATION" | "ADMIN_CORRECTION" | "CHECKOUT"
+) {
+  const now = new Date();
+  const nights = await tx.bookedRoomNight.updateMany({
+    where: { roomAllocationId: allocationId, isActive: true },
+    data: {
+      isActive: false,
+      releaseReason: reason,
+      releasedAt: now,
+      releasedById: actorId,
+    },
+  });
+  const allocation = await tx.bookingRoomAllocation.updateMany({
+    where: { id: allocationId, status: "ACTIVE" },
+    data: {
+      status: "RELEASED",
+      releasedAt: now,
+      releasedById: actorId,
+      releaseReason: reason,
+    },
+  });
+  return { releasedNightCount: nights.count, releasedAllocationCount: allocation.count };
 }

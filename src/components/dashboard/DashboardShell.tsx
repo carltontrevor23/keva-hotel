@@ -24,7 +24,7 @@ type NavigationItem = {
 const navigationByRole: Record<DashboardRole, NavigationItem[]> = {
   ADMIN: [
     { label: "Overview", href: "/admin" },
-    { label: "Bookings" },
+    { label: "Bookings", href: "/admin/bookings" },
     { label: "Rooms" },
     { label: "Room Categories" },
     { label: "Guests" },
@@ -36,11 +36,11 @@ const navigationByRole: Record<DashboardRole, NavigationItem[]> = {
   ],
   STAFF: [
     { label: "Overview", href: "/staff" },
-    { label: "Bookings" },
-    { label: "Check-ins" },
-    { label: "Check-outs" },
-    { label: "Guest Information" },
-    { label: "Operational Notes" },
+    { label: "Bookings", href: "/staff/bookings" },
+    { label: "Check-ins", href: "/staff/check-ins" },
+    { label: "Check-outs", href: "/staff/check-outs" },
+    { label: "Guest Information", href: "/staff/guest-information" },
+    { label: "Operational Notes", href: "/staff/operational-notes" },
   ],
 };
 
@@ -67,7 +67,9 @@ function NavigationItems({
         {navigationByRole[role].map((item) => {
           const isActive =
             item.href !== undefined &&
-            (pathname === item.href || pathname.startsWith(`${item.href}/`));
+            (pathname === item.href ||
+              ((item.href !== "/admin" && item.href !== "/staff") &&
+                pathname.startsWith(`${item.href}/`)));
 
           return (
             <li key={item.label}>
