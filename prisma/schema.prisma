@@ -39,6 +39,18 @@ enum BookingSource {
   PUBLIC
 }
 
+enum PaymentMethod {
+  MOBILE_MONEY
+  VISA_MASTERCARD
+  CASH
+}
+
+enum PaymentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 enum RoomAllocationStatus {
   ACTIVE
   RELEASED
@@ -218,6 +230,9 @@ model User {
   releasedRoomNights   BookedRoomNight[]       @relation("RoomNightReleasedBy")
   bookingStatusHistory BookingStatusHistory[]
   createdPriceSnapshots BookingPriceSnapshot[] @relation("BookingPriceSnapshotCreatedBy")
+  recordedPayments      PaymentRecord[]         @relation("PaymentRecordedBy")
+  reviewedPayments      PaymentRecord[]         @relation("PaymentReviewedBy")
+  paymentStatusHistory  PaymentStatusHistory[]
   operationalNotes      BookingOperationalNote[]
 
   @@index([role, isActive])
@@ -321,6 +336,7 @@ model Booking {
   allocations           BookingRoomAllocation[]
   roomRequests          BookingRoomRequest[]
   priceSnapshots        BookingPriceSnapshot[]
+  payments              PaymentRecord[]
   statusHistory         BookingStatusHistory[]
   operationalNotes      BookingOperationalNote[]
 
@@ -534,10 +550,57 @@ model BookingPriceSnapshot {
   roomPriceLines BookingRoomPriceLine[]
   serviceLines  BookingPriceServiceLine[]
   discountLines BookingDiscountLine[]
+  payments      PaymentRecord[]
 
   @@unique([bookingId, version])
   @@unique([id, bookingId])
   @@index([bookingId, acceptedAt])
+}
+
+model PaymentRecord {
+  id             String        @id @default(cuid())
+  bookingId      String
+  priceSnapshotId String
+  amountUgx      Int
+  method         PaymentMethod
+  reference      String?
+  receivedAt     DateTime      @db.Date
+  internalNote   String?
+  status         PaymentStatus @default(PENDING)
+  recordedById   String
+  recordedAt     DateTime      @default(now())
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewReason   String?
+
+  booking      Booking              @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  priceSnapshot BookingPriceSnapshot @relation(fields: [priceSnapshotId, bookingId], references: [id, bookingId], onDelete: Restrict)
+  recordedBy   User                 @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  reviewedBy   User?                @relation("PaymentReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  statusHistory PaymentStatusHistory[]
+
+  @@index([bookingId, receivedAt])
+  @@index([priceSnapshotId])
+  @@index([status, receivedAt])
+  @@index([recordedById, recordedAt])
+  @@index([reviewedById, reviewedAt])
+}
+
+model PaymentStatusHistory {
+  id         String        @id @default(cuid())
+  paymentId  String
+  fromStatus PaymentStatus?
+  toStatus   PaymentStatus
+  actorId    String
+  reason     String?
+  createdAt  DateTime      @default(now())
+
+  payment PaymentRecord @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  actor   User          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, toStatus])
+  @@index([paymentId, createdAt])
+  @@index([actorId, createdAt])
 }
 
 model BookingRoomAgreedPriceLine {

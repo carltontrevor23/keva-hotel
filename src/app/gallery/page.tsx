@@ -1,52 +1,18 @@
 import type { Metadata } from "next";
-import PageHero from "@/components/hotel-template/PageHero";
-import ParallaxImage from "@/components/hotel-template/ParallaxImage";
-
-const IMG = "/images";
 
 export const metadata: Metadata = {
-  title: "Gallery — Aurelia",
-  description: "A cliffside retreat in pictures — rooms, sea, stone, and light.",
+  title: "Gallery | Keva Hotel",
+  description: "Photography from Keva Hotel in Uganda.",
 };
-
-// Uniform portrait tiles — a clean, fully responsive grid (no masonry gaps).
-const shots = [
-  "gallery-1",
-  "room-seaview-detail",
-  "home-welcome",
-  "gallery-2",
-  "amenity-spa",
-  "room-villa-detail",
-  "gallery-3",
-  "home-dining-teaser",
-  "amenity-bar",
-  "gallery-4",
-  "room-penthouse-detail",
-  "offer-spa",
-  "gallery-5",
-  "wedding-reception",
-  "room-garden-detail",
-  "gallery-6",
-];
 
 export default function GalleryPage() {
   return (
-    <>
-      <PageHero img={`${IMG}/gallery-3.jpg`} eyebrow="Aurelia" title="Gallery" />
-
-      <section className="max-w-[1280px] mx-auto px-6 md:px-10 py-20 md:py-28">
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
-          {shots.map((s, i) => (
-            <ParallaxImage
-              key={`${s}-${i}`}
-              src={`${IMG}/${s}.jpg`}
-              alt="Aurelia"
-              className="aspect-[4/5]"
-              range={30}
-            />
-          ))}
-        </div>
-      </section>
-    </>
+    <main className="min-h-[65vh] bg-[#F2ECE1] px-6 py-28 md:px-10">
+      <div className="mx-auto max-w-3xl text-center">
+        <p className="mb-5 text-xs uppercase tracking-[0.22em] text-[#6E572E]">Keva Hotel · Uganda</p>
+        <h1 className="text-4xl font-light md:text-6xl" style={{ fontFamily: "var(--font-aurelia-serif)" }}>Gallery</h1>
+        <p className="mt-7 text-lg leading-relaxed text-[#1A1A1A]/75">Keva Hotel photography will be added here.</p>
+      </div>
+    </main>
   );
 }

@@ -1,1 +1,6 @@
 @import "tailwindcss";
+
+:root {
+  --font-aurelia-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, Cambria, "Times New Roman", serif;
+  --font-aurelia-sans: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+}

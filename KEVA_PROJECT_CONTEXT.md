@@ -14,6 +14,37 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
   - Audit report (`keva_hotel_audit.md`)
 - **Catalog status**: Keva has confirmed 8 Standard rooms and 4 Deluxe rooms (12 total). Both categories have a maximum occupancy of 2 guests per room. Category rate bands are indicative public ranges; exact rates and service combinations remain management-configurable. Keep physical inventory and prices database-driven.
 
+### Manual payment database foundation (2026-12-28)
+
+- Added Prisma `PaymentRecord` and `PaymentStatusHistory` models in migration `20261228190000_payment_database_foundation`. At Stage 1 there were no payment services, server actions, pages, balance calculations or gateway integrations.
+- Supported methods are `MOBILE_MONEY`, `VISA_MASTERCARD` and `CASH`; payment status begins `PENDING` and may transition once to `VERIFIED` or `REJECTED`. Payments link to a booking and a price snapshot through a composite `(priceSnapshotId, bookingId)` foreign key.
+- Payment amounts are positive integer UGX. Mobile Money and Visa/Mastercard require a nonblank reference; cash requires a nonblank internal note. Each record stores its received date, recorder and timestamp, optional review actor/time and review reason.
+- Database triggers allow insertion only for confirmed bookings by an active ADMIN, create the initial pending history event, allow one attributed ADMIN review transition, and automatically append its history event. Payment facts cannot be updated or deleted; status history cannot be directly inserted, updated or deleted. Actor and booking/snapshot foreign keys use `RESTRICT` to preserve attribution and records.
+- Applied the additive migration to the existing isolated database `keva_hotel_auth_test_20261222_214831`; `prisma migrate status` reports all 11 migrations applied. Prisma validation and client generation passed. Read-only catalog inspection confirmed tables, constraints, indexes and triggers. Transactional SQL smoke checks verified pending/verified audit events and rejection of staff recording, non-confirmed bookings, cross-booking snapshots, missing method-specific fields, payment fact updates and history deletion; the smoke transaction was rolled back.
+- Full Vitest suite passed against the isolated test database: 7 test files, 42 tests passed. The development database was not used for migration or test writes.
+- Refund policy and any later correction/reversal design remain unapproved.
+
+### Manual payment services (Stage 2, 2026-12-28)
+
+- Added `src/lib/payments.ts` with ADMIN-authenticated `recordPayment`, `verifyPayment`, `rejectPayment` and `getBookingPaymentPosition` services. Every method calls `requireAdmin`; payment writes also rely on the database trigger's active-ADMIN check. Recorder/reviewer identity comes from the authenticated server principal, not input data.
+- Recording accepts only `CONFIRMED` bookings, associates the highest-version accepted price snapshot, validates positive PostgreSQL-range integer UGX, requires a reference for Mobile Money/Visa-Mastercard and an internal note for cash, and always starts pending. Partial instalments and overpayments are allowed; no reference uniqueness rule was introduced.
+- Verification requires explicit `evidenceChecked: true`; rejection requires a reason. A row lock and pending-state check prevent a payment from being reviewed more than once. Existing database triggers write immutable creation/review history and preserve separate recorder/reviewer attribution.
+- `getBookingPaymentPosition` uses the latest snapshot and verified payment records only. Pending/rejected amounts are reported separately and do not reduce the balance. The returned position includes total, verified, pending, rejected, balance due, customer credit, payment history and `UNPAID`/`PARTIALLY_PAID`/`FULLY_PAID`/`CREDIT` state. No balance is persisted.
+- Added `src/lib/payments.integration.test.ts` for auth denial, booking and input validation, snapshot association, methods, payment states, multi-instalment balance, credit, history, reviewer attribution and duplicate review rejection. Full Vitest suite passed against the isolated test database: 8 files, 50 tests. TypeScript passed. ESLint passed with the two existing `<img>` warnings in shared hero components. No payment UI/actions, refunds, gateway support, schema or migration changes were part of Stage 2.
+
+### Public website Phase 1 implementation (2026-12-28)
+
+- Replaced public homepage template claims with confirmed Keva Hotel information: Uganda, 12 rooms (8 Standard and 4 Deluxe), two guests maximum per room, self-contained categories, and reported Wi-Fi, overnight/longer stays and breakfast services. The homepage links to `/rooms` and `/book`.
+- Kept `/rooms` database-backed and retained its existing catalogue and booking-request links. The booking request explanation continues to state that a request does not confirm availability or reserve a room.
+- Changed the public header/footer branding to Keva Hotel and made the header and footer booking links navigate to `/book`.
+- Reduced `/amenities` to confirmed reported services; removed unsupported facility sections. `/gallery` remains available as a neutral page until approved Keva photographs are supplied.
+- Temporarily hid `/offers`, `/events`, and `/weddings` with not-found responses because their current public claims are unapproved. Removed their public navigation/footer links and event enquiry prompts. Original page implementations are retained in each route folder's `paused-content.tsx` for later restoration. No conference schema, records, admin navigation, booking logic, or staff functionality were changed.
+- Added `src/lib/hotel-contact.ts` as the shared public contact configuration. Phone display/link values, WhatsApp display/link values, email, address, Maps URL and Instagram/TikTok URLs are intentionally empty until management supplies approved values; empty values are not rendered.
+- Replaced the Contact page's fictional details, nonfunctional form and map placeholder with a neutral contact page and booking-request link. Replaced the template favicon with a simple K letter mark, without creating a logo.
+- Existing template image files were not modified. Public homepage/gallery/amenities no longer display those template photographs. Database category images remain controlled by existing catalogue data and should be checked for approved Keva images before launch.
+- Remaining management approvals: official contact values; approved room descriptions, category facility assignments and images; privacy/data handling wording and booking policies; exact service descriptions and any future offer/wedding/event content.
+- Phase 1 verification: `npx.cmd prisma validate`, `npx.cmd tsc --noEmit`, `npm.cmd run lint`, and `npm.cmd test -- --run` passed. ESLint retained two existing `<img>` warnings in `PageHero.tsx` and `ParallaxImage.tsx`. Production build passed with a temporary `BETTER_AUTH_URL=https://localhost:3000`; the unmodified local `.env` value fails Better Auth's production HTTPS requirement. Direct HTTP checks returned 200 for `/`, `/rooms`, `/amenities`, `/gallery`, `/contact`, and `/book`; 404 for `/offers`, `/events`, `/weddings`; and 307 for protected `/admin` and `/staff` routes.
+
 ---
 
 ## 2. Decision Classification
@@ -27,6 +58,7 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 | **Booking Engine** | Custom **database-backed** hotel booking system (no external PMS assumed). |
 | **Admin Portal** | Custom **admin dashboard** for managing inventory, rates, rooms, reservations, and enquiries. |
 | **Payment Methods** | **Mobile Money**, **Visa / Mastercard**, and **Cash at the hotel** (pay on arrival / reservation hold). |
+| **Manual payment recording** | Payments are recorded only against confirmed bookings. Partial and multiple instalments and overpayments are allowed. Mobile Money and Visa/Mastercard require a transaction reference; cash requires an internal note and may have an optional reference. An administrator may record and verify the same payment; recorder and reviewer are stored separately. Verification is deliberate. Refund processing is deferred pending management policy. |
 | **Pages / Content** | Retain core hotel pages and add a dedicated **Conference** page (`/conference`). |
 | **Catalog Flexibility** | Database-driven room types, physical units and rates. |
 | **Confirmed accommodation inventory** | 8 Standard rooms and 4 Deluxe rooms; 12 total. Maximum occupancy is 2 guests per room in both categories (1–2 people for Standard). Public pages must never show individual physical room numbers; physical identifiers are restricted to administrator and staff operations. |
@@ -218,8 +250,8 @@ keva-hotel/
 ### Roles and access
 
 - `ADMIN` is the sole administrator role with full eventual system access, including user/settings management.
-- `STAFF` may eventually view bookings and guest information, record check-ins/check-outs, and add operational booking notes. Staff must not alter booking details, room assignments or prices; create or change financial records; issue refunds; change payment statuses; or manage users/settings.
-- No customer accounts, public registration, booking models, payment models, or operational dashboard/portal features have been added. The admin and staff routes contain only their protected visual shell and navigation placeholders.
+- `STAFF` may view operational booking and guest information, record check-ins/check-outs, and add operational booking notes. Staff must not alter booking details, room assignments or prices; access financial records; create or change financial records; issue refunds; change payment statuses; or manage users/settings.
+- Customer accounts and public registration are not provided. Booking and staff operational services/pages exist. Payment tables now exist as a database foundation, but no payment services, server actions, payment UI, refund handling, balance logic or gateway integration exists. Admin “Payments” navigation remains a placeholder.
 
 ### Authentication data and session behavior
 

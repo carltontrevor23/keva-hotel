@@ -3,8 +3,10 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  BookingAuthorizationError,
   BookingValidationError,
   RoomAllocationUnavailableError,
+  releaseBookingAllocations,
 } from "@/lib/booking";
 import type { PrismaClient } from "@/generated/prisma/client";
 
@@ -379,6 +381,83 @@ integration("administrator booking management", () => {
         formData
       )
     ).resolves.toMatchObject({ status: "error" });
+    });
+  });
+
+  it("denies staff price-version and room-allocation mutations without changing records", async () => {
+    await withRollback(async (client) => {
+      await createInventory(client, "standard", 1);
+      const booking = await createRequest(client, {
+        roomCount: 1,
+        adultCount: 1,
+      });
+      await adminBookings.saveAdminAgreedBookingPrice(client, adminId, {
+        bookingId: booking.id,
+        nightlyRatesUgx: [100_000],
+      });
+
+      const pricesBeforeStaffAttempt = await client.bookingPriceSnapshot.findMany({
+        where: { bookingId: booking.id },
+        include: { adminRoomPriceLines: true },
+        orderBy: { version: "asc" },
+      });
+      const bookingBeforeStaffAttempt = await client.booking.findUniqueOrThrow({
+        where: { id: booking.id },
+      });
+
+      await expect(
+        adminBookings.saveAdminAgreedBookingPrice(client, staffId, {
+          bookingId: booking.id,
+          nightlyRatesUgx: [120_000],
+        })
+      ).rejects.toBeInstanceOf(BookingValidationError);
+      await expect(
+        adminBookings.confirmAdminBookingWithAvailableInventory(
+          client,
+          staffId,
+          booking.id
+        )
+      ).rejects.toBeInstanceOf(BookingAuthorizationError);
+
+      await expect(
+        client.bookingPriceSnapshot.findMany({
+          where: { bookingId: booking.id },
+          include: { adminRoomPriceLines: true },
+          orderBy: { version: "asc" },
+        })
+      ).resolves.toEqual(pricesBeforeStaffAttempt);
+      await expect(
+        client.booking.findUniqueOrThrow({ where: { id: booking.id } })
+      ).resolves.toMatchObject({
+        status: bookingBeforeStaffAttempt.status,
+        version: bookingBeforeStaffAttempt.version,
+      });
+      await expect(
+        client.bookingRoomAllocation.count({ where: { bookingId: booking.id } })
+      ).resolves.toBe(0);
+
+      await adminBookings.confirmAdminBookingWithAvailableInventory(
+        client,
+        adminId,
+        booking.id
+      );
+      const allocation = await client.bookingRoomAllocation.findFirstOrThrow({
+        where: { bookingId: booking.id, status: "ACTIVE" },
+      });
+      const allocationBeforeStaffAttempt = await client.bookingRoomAllocation.findUniqueOrThrow({
+        where: { id: allocation.id },
+        include: { roomNights: true },
+      });
+
+      await expect(
+        releaseBookingAllocations(client, staffId, allocation.id, "REALLOCATION")
+      ).rejects.toBeInstanceOf(BookingAuthorizationError);
+      await expect(
+        client.bookingRoomAllocation.findUniqueOrThrow({
+          where: { id: allocation.id },
+          include: { roomNights: true },
+        })
+      ).resolves.toEqual(allocationBeforeStaffAttempt);
     });
   });
 });
