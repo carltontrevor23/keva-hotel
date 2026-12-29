@@ -5,6 +5,7 @@ import {
   initialBookRequestState,
   submitGuestBookingRequest,
 } from "@/app/book/actions";
+import { hotelContact } from "@/lib/hotel-contact";
 
 type CategoryOption = {
   slug: string;
@@ -56,7 +57,7 @@ export default function BookRequestForm({
           </h2>
           <p className="mt-5 leading-relaxed text-[#4E4A43]">
             Your request has been received. It does not reserve a room or confirm
-            availability. Keva Hotel will review the details and follow up.
+            availability. The hotel will review the details before confirming a booking.
           </p>
           <p className="mt-5 text-sm">
             Request reference: <strong>{state.publicReference}</strong>
@@ -194,6 +195,11 @@ export default function BookRequestForm({
               </label>
             </div>
           </fieldset>
+
+          <p className="max-w-2xl text-sm leading-relaxed text-[#5B554B]">
+            We collect your information to process and manage booking requests and communicate with guests. Access is limited to authorized administrators and relevant hotel staff. For privacy-related enquiries, email{" "}
+            <a className="underline underline-offset-2" href={`mailto:${hotelContact.email}`}>{hotelContact.email}</a>.
+          </p>
 
           <button
             type="button"

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import AdminBookingDecisionPanel from "@/components/dashboard/AdminBookingDecisionPanel";
+import AdminBookingPayments from "@/components/dashboard/AdminBookingPayments";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import {
   AuthenticationRequiredError,
@@ -12,6 +13,7 @@ import {
   getAvailableAdminRoomCount,
 } from "@/lib/admin-bookings";
 import { prisma } from "@/lib/prisma";
+import { getBookingPaymentPosition, PaymentPriceSnapshotMissingError } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +74,14 @@ export default async function AdminBookingDetailsPage({
   const { bookingId } = await params;
   const booking = await getAdminBookingDetails(bookingId, prisma);
   if (!booking) notFound();
+  let paymentPosition: Awaited<ReturnType<typeof getBookingPaymentPosition>> | null = null;
+  let missingPaymentSnapshot = false;
+  try {
+    paymentPosition = await getBookingPaymentPosition(booking.id, prisma);
+  } catch (error) {
+    if (error instanceof PaymentPriceSnapshotMissingError) missingPaymentSnapshot = true;
+    else throw error;
+  }
   const availableRoomCount =
     booking.status === "PENDING_CONFIRMATION"
       ? await getAvailableAdminRoomCount(booking.id, prisma)
@@ -230,6 +240,14 @@ export default async function AdminBookingDetailsPage({
             />
           </section>
         </aside>
+      </div>
+      <div className="mt-6">
+        <AdminBookingPayments
+          bookingId={booking.id}
+          bookingStatus={booking.status}
+          position={paymentPosition}
+          missingSnapshot={missingPaymentSnapshot}
+        />
       </div>
     </DashboardShell>
   );

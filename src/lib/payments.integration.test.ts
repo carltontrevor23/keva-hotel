@@ -248,6 +248,114 @@ integration("manual payment services", () => {
     });
   });
 
+  it("retains payments from older snapshots while using the latest snapshot total", async () => {
+    await withRollback(async (client) => {
+      const { booking, snapshots } = await createBooking(client, { totals: [300_000] });
+      const originalSnapshot = snapshots[0]!;
+      actAsAdmin();
+
+      const verified = await payments.recordPayment({
+        bookingId: booking.id,
+        amountUgx: 100_000,
+        method: "MOBILE_MONEY",
+        reference: "MM-OLDER-SNAPSHOT-VERIFIED",
+        receivedAt: "2027-04-10",
+      }, client);
+      await payments.verifyPayment({ paymentId: verified.id, evidenceChecked: true }, client);
+
+      const pending = await payments.recordPayment({
+        bookingId: booking.id,
+        amountUgx: 75_000,
+        method: "CASH",
+        receivedAt: "2027-04-11",
+        internalNote: "Pending payment on original snapshot",
+      }, client);
+      const rejected = await payments.recordPayment({
+        bookingId: booking.id,
+        amountUgx: 25_000,
+        method: "VISA_MASTERCARD",
+        reference: "CARD-OLDER-SNAPSHOT-REJECTED",
+        receivedAt: "2027-04-12",
+      }, client);
+      await payments.rejectPayment({ paymentId: rejected.id, reason: "Evidence did not match." }, client);
+
+      const currentSnapshot = await client.bookingPriceSnapshot.create({
+        data: {
+          bookingId: booking.id,
+          version: 2,
+          numberOfNights: 2,
+          roomSubtotalUgx: 350_000,
+          serviceTotalUgx: 0,
+          discountUgx: 0,
+          grandTotalUgx: 350_000,
+          calculationCode: "PAYMENT_INTEGRATION_TEST_REVISED_TOTAL",
+          calculationVersion: 1,
+          createdById: adminId,
+        },
+      });
+
+      const position = await payments.getBookingPaymentPosition(booking.id, client);
+      expect(position).toMatchObject({
+        priceSnapshotId: currentSnapshot.id,
+        totalUgx: 350_000,
+        verifiedUgx: 100_000,
+        pendingUgx: 75_000,
+        rejectedUgx: 25_000,
+        balanceDueUgx: 250_000,
+        customerCreditUgx: 0,
+        settlementStatus: "PARTIALLY_PAID",
+      });
+      expect(position.payments).toHaveLength(3);
+      expect(position.payments).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: verified.id, priceSnapshotId: originalSnapshot.id, status: "VERIFIED", amountUgx: 100_000 }),
+        expect.objectContaining({ id: pending.id, priceSnapshotId: originalSnapshot.id, status: "PENDING", amountUgx: 75_000 }),
+        expect.objectContaining({ id: rejected.id, priceSnapshotId: originalSnapshot.id, status: "REJECTED", amountUgx: 25_000 }),
+      ]));
+      await expect(client.paymentRecord.findMany({ where: { bookingId: booking.id }, select: { id: true, priceSnapshotId: true } })).resolves.toEqual(expect.arrayContaining([
+        { id: verified.id, priceSnapshotId: originalSnapshot.id },
+        { id: pending.id, priceSnapshotId: originalSnapshot.id },
+        { id: rejected.id, priceSnapshotId: originalSnapshot.id },
+      ]));
+    });
+  });
+
+  it("lists payment records for administrators with status filters and original snapshot details", async () => {
+    await withRollback(async (client) => {
+      const { booking, snapshots } = await createBooking(client, { totals: [300_000, 350_000] });
+      actAsAdmin();
+      const pending = await payments.recordPayment({
+        bookingId: booking.id,
+        amountUgx: 25_000,
+        method: "CASH",
+        receivedAt: "2027-04-10",
+        internalNote: "Cash counter record",
+      }, client);
+      const verified = await payments.recordPayment({
+        bookingId: booking.id,
+        amountUgx: 40_000,
+        method: "MOBILE_MONEY",
+        reference: "OVERVIEW-MM-1",
+        receivedAt: "2027-04-10",
+      }, client);
+      await payments.verifyPayment({ paymentId: verified.id, evidenceChecked: true }, client);
+
+      const all = await payments.listAdminPaymentRecords(undefined, client);
+      expect(all).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: pending.id, status: "PENDING", priceSnapshot: { version: 2 }, booking: { id: booking.id, publicReference: booking.publicReference, primaryGuestFirstName: "Payment", primaryGuestLastName: expect.any(String) } }),
+        expect.objectContaining({ id: verified.id, status: "VERIFIED" }),
+      ]));
+      await expect(payments.listAdminPaymentRecords("PENDING", client)).resolves.toEqual([
+        expect.objectContaining({ id: pending.id, priceSnapshot: { version: 2 } }),
+      ]);
+      expect(snapshots).toHaveLength(2);
+
+      authState.principal = { id: staffId, role: "STAFF" };
+      await expect(payments.listAdminPaymentRecords(undefined, client)).rejects.toThrow();
+      authState.principal = null;
+      await expect(payments.listAdminPaymentRecords(undefined, client)).rejects.toThrow();
+    });
+  });
+
   it("requires deliberate evidence confirmation and preserves verification/rejection actor history", async () => {
     await withRollback(async (client) => {
       const { booking } = await createBooking(client);

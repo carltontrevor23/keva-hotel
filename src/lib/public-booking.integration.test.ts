@@ -241,5 +241,6 @@ integration("public guest booking requests", () => {
 
     expect(result.status).toBe("submitted");
     expect(result.publicReference).toMatch(/^KV-[A-F0-9]{20}$/);
+    expect(Object.keys(result).some((key) => /payment|balance|financial/i.test(key))).toBe(false);
   });
 });

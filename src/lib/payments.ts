@@ -247,6 +247,8 @@ export type BookingPaymentPosition = {
   settlementStatus: "UNPAID" | "PARTIALLY_PAID" | "FULLY_PAID" | "CREDIT";
   payments: Array<{
     id: string;
+    priceSnapshotId: string;
+    priceSnapshotVersion: number;
     amountUgx: number;
     method: PaymentMethod;
     reference: string | null;
@@ -257,8 +259,41 @@ export type BookingPaymentPosition = {
     reviewedAt: Date | null;
     reviewedBy: { id: string; name: string } | null;
     reviewReason: string | null;
+    internalNote: string | null;
   }>;
 };
+
+export type AdminPaymentListStatus = "PENDING" | "VERIFIED" | "REJECTED";
+
+export async function listAdminPaymentRecords(
+  status?: AdminPaymentListStatus,
+  client: PrismaClient = prisma
+) {
+  await requireAdmin();
+  return client.paymentRecord.findMany({
+    where: status ? { status } : undefined,
+    orderBy: [{ recordedAt: "desc" }, { id: "desc" }],
+    take: 100,
+    select: {
+      id: true,
+      amountUgx: true,
+      method: true,
+      reference: true,
+      receivedAt: true,
+      recordedAt: true,
+      status: true,
+      priceSnapshot: { select: { version: true } },
+      booking: {
+        select: {
+          id: true,
+          publicReference: true,
+          primaryGuestFirstName: true,
+          primaryGuestLastName: true,
+        },
+      },
+    },
+  });
+}
 
 export async function getBookingPaymentPosition(
   bookingId: string,
@@ -286,10 +321,12 @@ export async function getBookingPaymentPosition(
     }
 
     const payments = await tx.paymentRecord.findMany({
-      where: { bookingId: booking.id, priceSnapshotId: snapshot.id },
+      where: { bookingId: booking.id },
       orderBy: [{ receivedAt: "asc" }, { recordedAt: "asc" }, { id: "asc" }],
       select: {
         id: true,
+        priceSnapshotId: true,
+        priceSnapshot: { select: { version: true } },
         amountUgx: true,
         method: true,
         reference: true,
@@ -300,6 +337,7 @@ export async function getBookingPaymentPosition(
         reviewedAt: true,
         reviewedBy: { select: { id: true, name: true } },
         reviewReason: true,
+        internalNote: true,
       },
     });
     const sum = (status: "VERIFIED" | "PENDING" | "REJECTED") =>
@@ -329,7 +367,10 @@ export async function getBookingPaymentPosition(
       balanceDueUgx: Math.max(totalUgx - verifiedUgx, 0),
       customerCreditUgx: Math.max(verifiedUgx - totalUgx, 0),
       settlementStatus,
-      payments,
+      payments: payments.map(({ priceSnapshot, ...payment }) => ({
+        ...payment,
+        priceSnapshotVersion: priceSnapshot.version,
+      })),
     };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }

@@ -1,4 +1,4 @@
-﻿# KEVA_PROJECT_CONTEXT.md
+# KEVA_PROJECT_CONTEXT.md
 
 > **Purpose**: Single source of truth for developing the **Keva Hotel (Uganda)** web application by extending the existing Next.js template (`aurelia-hotel-template`).
 > **Core Engineering Principle**: Extend and adapt existing working UI, layout, and component structure rather than rewriting from scratch. Do not introduce unnecessary dependencies.
@@ -29,8 +29,16 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 - Added `src/lib/payments.ts` with ADMIN-authenticated `recordPayment`, `verifyPayment`, `rejectPayment` and `getBookingPaymentPosition` services. Every method calls `requireAdmin`; payment writes also rely on the database trigger's active-ADMIN check. Recorder/reviewer identity comes from the authenticated server principal, not input data.
 - Recording accepts only `CONFIRMED` bookings, associates the highest-version accepted price snapshot, validates positive PostgreSQL-range integer UGX, requires a reference for Mobile Money/Visa-Mastercard and an internal note for cash, and always starts pending. Partial instalments and overpayments are allowed; no reference uniqueness rule was introduced.
 - Verification requires explicit `evidenceChecked: true`; rejection requires a reason. A row lock and pending-state check prevent a payment from being reviewed more than once. Existing database triggers write immutable creation/review history and preserve separate recorder/reviewer attribution.
-- `getBookingPaymentPosition` uses the latest snapshot and verified payment records only. Pending/rejected amounts are reported separately and do not reduce the balance. The returned position includes total, verified, pending, rejected, balance due, customer credit, payment history and `UNPAID`/`PARTIALLY_PAID`/`FULLY_PAID`/`CREDIT` state. No balance is persisted.
-- Added `src/lib/payments.integration.test.ts` for auth denial, booking and input validation, snapshot association, methods, payment states, multi-instalment balance, credit, history, reviewer attribution and duplicate review rejection. Full Vitest suite passed against the isolated test database: 8 files, 50 tests. TypeScript passed. ESLint passed with the two existing `<img>` warnings in shared hero components. No payment UI/actions, refunds, gateway support, schema or migration changes were part of Stage 2.
+- `getBookingPaymentPosition` uses the latest snapshot for the current total and includes every payment for the booking across all snapshot versions. Each history item retains its original `priceSnapshotId`; only verified payments reduce the balance, while pending/rejected amounts remain separately reported. The returned position includes total, verified, pending, rejected, balance due, customer credit, payment history and `UNPAID`/`PARTIALLY_PAID`/`FULLY_PAID`/`CREDIT` state. No balance is persisted.
+- Added `src/lib/payments.integration.test.ts` for auth denial, booking and input validation, snapshot association, methods, payment states, multi-instalment balance, credit, history, reviewer attribution, duplicate review rejection and payment aggregation across older snapshots. Full Vitest suite passed against the isolated test database: 8 files, 50 tests. TypeScript passed. ESLint passed with the two existing `<img>` warnings in shared hero components. No payment UI/actions, refunds, gateway support, schema or migration changes were part of Stage 2.
+
+### Admin payment management interface (Stage 3, 2026-12-28)
+
+- Added the ADMIN-only payment section to `/admin/bookings/[bookingId]`. It uses `getBookingPaymentPosition` for the latest accepted total, verified/pending/rejected totals, balance due, customer credit and settlement state. Missing accepted pricing is explained without showing fabricated totals. Payment history includes all snapshot versions, original price version, method, reference, received date, note, recorder and review details.
+- Added payment recording for confirmed bookings and pending-payment verify/reject controls. Forms call the existing payment services through `src/app/admin/payments/actions.ts`; server actions and services independently enforce ADMIN access. Verification has an explicit evidence checkbox; rejection requires a reason. Reviewed entries are read-only.
+- Added `/admin/payments`, linked from the dashboard, with pending/verified/rejected filters and booking links. The payment-list service requires ADMIN authorization and returns at most the 100 most recently recorded entries. No financial information was added to staff or public booking data.
+- Added server-action authorization/delegation tests and payment-list filtering/authorization integration coverage. Added an explicit public booking action assertion that its response has no payment or balance fields.
+- Stage 3 verification: Prisma validation and TypeScript passed; ESLint passed with the two existing `<img>` warnings in shared hero components; production build passed with `BETTER_AUTH_URL=https://localhost:3000`; full Vitest suite passed against isolated test database `keva_hotel_auth_test_20261222_214831` (10 files, 57 tests). No schema, migration, dependency, refund, gateway or booking/staff workflow changes were made.
 
 ### Public website Phase 1 implementation (2026-12-28)
 
@@ -44,6 +52,18 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 - Existing template image files were not modified. Public homepage/gallery/amenities no longer display those template photographs. Database category images remain controlled by existing catalogue data and should be checked for approved Keva images before launch.
 - Remaining management approvals: official contact values; approved room descriptions, category facility assignments and images; privacy/data handling wording and booking policies; exact service descriptions and any future offer/wedding/event content.
 - Phase 1 verification: `npx.cmd prisma validate`, `npx.cmd tsc --noEmit`, `npm.cmd run lint`, and `npm.cmd test -- --run` passed. ESLint retained two existing `<img>` warnings in `PageHero.tsx` and `ParallaxImage.tsx`. Production build passed with a temporary `BETTER_AUTH_URL=https://localhost:3000`; the unmodified local `.env` value fails Better Auth's production HTTPS requirement. Direct HTTP checks returned 200 for `/`, `/rooms`, `/amenities`, `/gallery`, `/contact`, and `/book`; 404 for `/offers`, `/events`, `/weddings`; and 307 for protected `/admin` and `/staff` routes.
+
+### Public branding, photography and content clarification (2026-12-28)
+
+- Updated `src/lib/hotel-contact.ts` with the supplied phone (`+256-763-666-663`), email (`kevahotel@gmail.com`), Instagram and TikTok URLs. The shared header, footer, Contact page and mobile header use `tel:`/`mailto:` links; social links use the supplied profiles, accessible icons and safe new-tab attributes. No address, WhatsApp number or map location was added.
+- Identified the six supplied hotel photos by visible content: made bed with wood ceiling and curtains (`keva-bed.jpg`), front bed view (`keva-bed-1.jpg`), bed with bedside and round tables (`keva-bedside-1.jpg`), round table and seating (`keva-coffee-table.jpg`), window-side seating (`keva-coffee-table-1.jpg`), and stair landing with plant/art/railing (`keva-corridor.jpg`). All six appear in the Gallery; selected bed/seating photos also appear on the homepage and Rooms page. Original JPEGs remain intact; locally generated WebP display copies use portrait proportions and reduce transferred size.
+- Replaced the placeholder K mark with `public/images/keva-logo.jpeg` in the public header/footer, login and dashboard brand; `src/app/icon.jpeg` is the browser icon. The supplied logo is displayed at its original proportions.
+- Added a homepage `#services` section based on the confirmed room categories and booking-review flow. Header/footer Services links point to `/#services`; `/amenities` redirects there. Management has since confirmed public service wording for Wi-Fi (available to all guests; request access at reception), separately purchased breakfast (not included in room rates), and extended stays (special rates may be available; contact the hotel to discuss individual requirements and rates; no minimum duration or discount amount is stated).
+- Public room cards now use management-approved descriptions: Standard is self-contained with a television, air conditioning, shower, toilet and wardrobe; Deluxe is more spacious than Standard and self-contained with those same five facilities. Both accommodate up to two guests. Bed dimensions and any other features are not stated. Six supplied photos remain general hotel photography in their existing placements and are not assigned to a room category.
+- The booking form states that guest information is collected to process and manage bookings and communicate with guests, access is limited to authorized administrators and relevant hotel staff, and privacy enquiries may be sent to `kevahotel@gmail.com`. No retention period or deletion promise is stated.
+- Added local variable font files for Cormorant Garamond (headings, weights 300�700) and Inter (body/interface, weights 100�900) from Google Fonts, with each SIL Open Font License included under `src/fonts/`. `next/font/local` loads the normal variable files with swap display; no runtime font service is required.
+- Added `KEVA_CONTENT_CLARIFICATION.md` with seven numbered questions covering reported services/facilities, category mapping, bed/room details, unreviewed database descriptions/media, and booking-form privacy wording. The current public copy omits unresolved claims; unsupported paused Offers, Events and Weddings content remains non-public.
+- Verification for this update: Prisma validation and TypeScript passed; ESLint passed with the two existing `<img>` warnings in shared template components; full Vitest suite passed against the isolated `keva_hotel_auth_test_20261222_214831` database (10 files, 57 tests); production build passed with temporary `BETTER_AUTH_URL=https://localhost:3000`. A local asset-path check found no missing referenced images. The development database was not written or reset.
 
 ---
 
@@ -61,13 +81,13 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 | **Manual payment recording** | Payments are recorded only against confirmed bookings. Partial and multiple instalments and overpayments are allowed. Mobile Money and Visa/Mastercard require a transaction reference; cash requires an internal note and may have an optional reference. An administrator may record and verify the same payment; recorder and reviewer are stored separately. Verification is deliberate. Refund processing is deferred pending management policy. |
 | **Pages / Content** | Retain core hotel pages and add a dedicated **Conference** page (`/conference`). |
 | **Catalog Flexibility** | Database-driven room types, physical units and rates. |
-| **Confirmed accommodation inventory** | 8 Standard rooms and 4 Deluxe rooms; 12 total. Maximum occupancy is 2 guests per room in both categories (1–2 people for Standard). Public pages must never show individual physical room numbers; physical identifiers are restricted to administrator and staff operations. |
-| **Reported room categories** | Standard: smaller, fully self-contained, 5 × 6 bed, maximum 2 guests, indicative UGX 100,000–120,000 per night. Deluxe: larger, fully self-contained, 6 × 6 bed, maximum 2 guests, indicative UGX 120,000–150,000 per night. These ranges are not selectable fixed rates. Exact rate-to-service combinations remain unresolved. |
-| **Reported facilities** | Television, air conditioning, shower, toilet and wardrobe are reported. Availability by category is unconfirmed. |
-| **Services** | Wi-Fi, overnight accommodation, long-term accommodation and breakfast are reported. Breakfast inclusion and pricing remain unresolved. Long-stay discounts are available; their rules remain unresolved. |
-| **Conference** | One conference room, approximate capacity 8–10 people. Equipment, facilities and pricing remain unresolved. |
+| **Confirmed accommodation inventory** | 8 Standard rooms and 4 Deluxe rooms; 12 total. Maximum occupancy is 2 guests per room in both categories (1�2 people for Standard). Public pages must never show individual physical room numbers; physical identifiers are restricted to administrator and staff operations. |
+| **Approved public room facts** | Standard is self-contained with a television, air conditioning, shower, toilet and wardrobe. Deluxe is more spacious than Standard and self-contained with the same five facilities. Both allow up to 2 guests. Bed dimensions are not approved for public copy. Indicative public rates, where displayed, are ranges and not selectable fixed rates. |
+| **Room facilities** | Both Standard and Deluxe have the five management-approved facilities listed in the public room descriptions. No additional facilities should be claimed. |
+| **Services** | Wi-Fi is available to all guests; access is requested at reception. Breakfast is available for separate purchase and is not included in room rates. Extended stays are welcome and special rates may be available; guests should contact the hotel to discuss individual requirements and rates. Do not state duration thresholds or discount amounts. |
+| **Conference** | One conference room, approximate capacity 8�10 people. Equipment, facilities and pricing remain unresolved. |
 | **Pricing model** | Prices are per night. Within-category variation is associated with additional amenities or services; exact rate/package relationships remain unresolved. |
-| **Visual System** | Retain the existing template's editorial aesthetic and colour palette (`#FBF9F4` ivory, `#F2ECE1` linen, `#1A1A1A` ink, `#E7E1D6` stone border, `#A8884F` brass accent — adjusted only where needed for WCAG text contrast) and reuse suitable components. |
+| **Visual System** | Retain the existing template's editorial aesthetic and colour palette (`#FBF9F4` ivory, `#F2ECE1` linen, `#1A1A1A` ink, `#E7E1D6` stone border, `#A8884F` brass accent � adjusted only where needed for WCAG text contrast) and reuse suitable components. |
 
 ### 2.2 Proposed Technical Architecture
 
@@ -75,7 +95,7 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 | --- | --- | --- |
 | **Framework** | `next@16.2.9` (App Router) | Already installed. Uses `proxy.ts` instead of `middleware.ts`. CLI has **no** `next lint` command. |
 | **UI Runtime** | `react@19.2.0`, `react-dom@19.2.0` | Already installed. Server Components by default; `"use client"` only for interactive leaves. |
-| **Language** | `typescript@^5` (`strict: true`) | Already installed (`tsconfig.json` path alias `@/*` → `./src/*`). `tsc --noEmit` passes cleanly. |
+| **Language** | `typescript@^5` (`strict: true`) | Already installed (`tsconfig.json` path alias `@/*` ? `./src/*`). `tsc --noEmit` passes cleanly. |
 | **Styling** | `tailwindcss@^4`, `@tailwindcss/postcss@^4` | Already installed. CSS-first setup in `src/app/globals.css` (`@import "tailwindcss";`). |
 | **Database & ORM** | **PostgreSQL + Prisma 7.10.1** | **Configured** via [prisma.config.ts](file:///c:/Users/ayeba/Desktop/keva-hotel/prisma.config.ts), `@prisma/adapter-pg` + `pg`, generated client in `src/generated/prisma`, and singleton in [src/lib/prisma.ts](file:///c:/Users/ayeba/Desktop/keva-hotel/src/lib/prisma.ts). Initial catalog schema in [prisma/schema.prisma](file:///c:/Users/ayeba/Desktop/keva-hotel/prisma/schema.prisma) (`RoomCategory`, `Room`, `Amenity`, `RoomCategoryAmenity`, `ConferenceSpace`, `Offer`). Execute queries only on the server (never pass raw `PrismaPromise` directly to React 19 client `use()`). |
 | **Validation** | **Zod** | Proposed. Single schema source for form inputs, API payloads, Server Actions, and environment variables. |
@@ -86,11 +106,11 @@ Keva Hotel is a hotel website and booking platform in **Uganda**, built on top o
 
 ### 2.3 Unresolved Questions & Pending Decisions
 
-These items must be confirmed by stakeholders before or during early implementation—**do not invent values**:
+These items must be confirmed by stakeholders before or during early implementation�**do not invent values**:
 
-1. **Hotel & Catalog Data**: Official address, phone numbers, email addresses, map coordinates and check-in/check-out times; actual physical room identifiers; facility availability by category; and exact mapping of rate points to amenities/services. Confirmed inventory is Standard 8 and Deluxe 4 (12 total), with a maximum of 2 guests per room in both categories. Nightly bands are indicative only: Standard UGX 100,000–120,000 and Deluxe UGX 120,000–150,000; exact selectable rates remain unconfirmed.
+1. **Hotel & Catalog Data**: Official address, phone numbers, email addresses, map coordinates and check-in/check-out times; actual physical room identifiers; facility availability by category; and exact mapping of rate points to amenities/services. Confirmed inventory is Standard 8 and Deluxe 4 (12 total), with a maximum of 2 guests per room in both categories. Nightly bands are indicative only: Standard UGX 100,000�120,000 and Deluxe UGX 120,000�150,000; exact selectable rates remain unconfirmed.
 2. **Commercial Rules**: VAT/local hotel levy/service fee rules, Mobile Money/card deposit vs. full prepayment policy, cash-at-hotel hold expiration window, and cancellation policy terms.
-3. **Breakfast and Long-Stay Pricing**: Confirm whether breakfast is included, optional or separately charged and its price; confirm long-stay discount eligibility, duration thresholds and calculation method.
+3. **Breakfast and Long-Stay Pricing**: Management confirmed breakfast is available for separate purchase and is not included in room rates. Extended stays are welcome and special rates may be available; no fixed duration or discount terms are published.
 4. **Conference Operations**: Confirm conference room equipment, available facilities and pricing.
 5. **Uganda Payment Gateway**: Choice of payment aggregator/provider supporting Uganda Mobile Money (MTN MoMo / Airtel Money) and Visa/Mastercard (e.g., Flutterwave, Pesapal, DPO, Yo! Payments, or direct APIs).
 6. **Infrastructure & Services**: Managed PostgreSQL host, deployment target (Vercel vs. VPS/Docker), transactional email provider (e.g., Resend, Postmark, SES), and object storage for admin-uploaded room/conference photos (e.g., S3, Cloudflare R2, Cloudinary).
@@ -106,54 +126,54 @@ These items must be confirmed by stakeholders before or during early implementat
 
 ```text
 keva-hotel/
-├── .env.example                    # Placeholder env vars (PostgreSQL, Prisma, Better Auth)
-├── docker-compose.yml              # Local PostgreSQL 16 service + persistent volume
-├── eslint.config.mjs               # ESLint v9 flat config (next core-web-vitals + typescript)
-├── next.config.ts                  # Currently: { images: { unoptimized: true } }
-├── package.json                    # Scripts: dev, build, start, lint, test
-├── postcss.config.mjs              # @tailwindcss/postcss
-├── prisma.config.ts                # Prisma 7 CLI config (schema, migrations, DATABASE_URL)
-├── tsconfig.json                   # strict: true, @/* -> ./src/*
-├── prisma/
-│   ├── migrations/                 # Catalog and authentication migrations
-│   └── schema.prisma               # PostgreSQL catalog models (generated to src/generated/prisma)
-├── public/images/                  # 30 .jpg files (16.18 MB total, all referenced)
-└── src/
-    ├── generated/prisma/           # Generated Prisma 7 client (gitignored, ESLint-ignored)
-    ├── lib/
-    │   ├── prisma.ts               # Server-only PrismaPg + pg.Pool dev singleton
-    │   ├── auth.ts                 # Better Auth server configuration
-    │   ├── auth-client.ts          # Browser auth client
-    │   └── authz.ts                # Server-side identity and role guards
-    ├── app/
-    │   ├── globals.css             # @import "tailwindcss";
-    │   ├── icon.svg                # Aurelia "A" SVG favicon (replace for Keva)
-    │   ├── layout.tsx                  # RootLayout: Fraunces + Inter fonts and shared route frame
-    │   ├── page.tsx                # / (Home + #book BookingBar)
-    │   ├── api/auth/[...all]/route.ts # Better Auth Route Handler
-    │   ├── login/page.tsx          # Internal staff login
-    │   ├── admin/page.tsx          # ADMIN-protected dashboard shell
-    │   ├── staff/page.tsx          # STAFF-protected portal shell
-    │   ├── rooms/page.tsx          # /rooms (4 hardcoded rooms)
-    │   ├── amenities/page.tsx      # /amenities (5 hardcoded amenities)
-    │   ├── gallery/page.tsx        # /gallery (16-tile grid)
-    │   ├── offers/page.tsx         # /offers (3 hardcoded packages)
-    │   ├── events/page.tsx         # /events (spaces + buyout)
-    │   ├── weddings/page.tsx       # /weddings (ceremony/reception/buyout)
-    │   └── contact/page.tsx        # /contact (NAP + UI-only enquiry form + map placeholder)
-    └── components/
-        ├── auth/                   # Better Auth login and logout controls
-        ├── dashboard/
-        │   └── DashboardShell.tsx  # Client: shared responsive admin/staff shell and navigation
-        ├── layout/
-        │   └── PublicSiteFrame.tsx # Client: keeps public chrome off internal dashboard routes
-        └── hotel-template/
-            ├── AureliaNav.tsx      # Client: fixed header, hover dropdowns, mobile menu, Reserve event
-            ├── AureliaFooter.tsx   # Server: brand, dead newsletter UI, explore links, NAP, SUUR credit
-            ├── BookingBar.tsx      # Client: 2-month range calendar + Adults/Children/Rooms steppers
-            ├── PageHero.tsx        # Server: 58vh subpage hero with Parallax
-            ├── Parallax.tsx        # Client: scroll listener + React state translate3d
-            └── ParallaxImage.tsx   # Server: aspect-ratio wrapper around Parallax + <img>
++-- .env.example                    # Placeholder env vars (PostgreSQL, Prisma, Better Auth)
++-- docker-compose.yml              # Local PostgreSQL 16 service + persistent volume
++-- eslint.config.mjs               # ESLint v9 flat config (next core-web-vitals + typescript)
++-- next.config.ts                  # Currently: { images: { unoptimized: true } }
++-- package.json                    # Scripts: dev, build, start, lint, test
++-- postcss.config.mjs              # @tailwindcss/postcss
++-- prisma.config.ts                # Prisma 7 CLI config (schema, migrations, DATABASE_URL)
++-- tsconfig.json                   # strict: true, @/* -> ./src/*
++-- prisma/
+�   +-- migrations/                 # Catalog and authentication migrations
+�   +-- schema.prisma               # PostgreSQL catalog models (generated to src/generated/prisma)
++-- public/images/                  # 30 .jpg files (16.18 MB total, all referenced)
++-- src/
+    +-- generated/prisma/           # Generated Prisma 7 client (gitignored, ESLint-ignored)
+    +-- lib/
+    �   +-- prisma.ts               # Server-only PrismaPg + pg.Pool dev singleton
+    �   +-- auth.ts                 # Better Auth server configuration
+    �   +-- auth-client.ts          # Browser auth client
+    �   +-- authz.ts                # Server-side identity and role guards
+    +-- app/
+    �   +-- globals.css             # @import "tailwindcss";
+    �   +-- icon.svg                # Aurelia "A" SVG favicon (replace for Keva)
+    �   +-- layout.tsx                  # RootLayout: Fraunces + Inter fonts and shared route frame
+    �   +-- page.tsx                # / (Home + #book BookingBar)
+    �   +-- api/auth/[...all]/route.ts # Better Auth Route Handler
+    �   +-- login/page.tsx          # Internal staff login
+    �   +-- admin/page.tsx          # ADMIN-protected dashboard shell
+    �   +-- staff/page.tsx          # STAFF-protected portal shell
+    �   +-- rooms/page.tsx          # /rooms (4 hardcoded rooms)
+    �   +-- amenities/page.tsx      # /amenities (5 hardcoded amenities)
+    �   +-- gallery/page.tsx        # /gallery (16-tile grid)
+    �   +-- offers/page.tsx         # /offers (3 hardcoded packages)
+    �   +-- events/page.tsx         # /events (spaces + buyout)
+    �   +-- weddings/page.tsx       # /weddings (ceremony/reception/buyout)
+    �   +-- contact/page.tsx        # /contact (NAP + UI-only enquiry form + map placeholder)
+    +-- components/
+        +-- auth/                   # Better Auth login and logout controls
+        +-- dashboard/
+        �   +-- DashboardShell.tsx  # Client: shared responsive admin/staff shell and navigation
+        +-- layout/
+        �   +-- PublicSiteFrame.tsx # Client: keeps public chrome off internal dashboard routes
+        +-- hotel-template/
+            +-- AureliaNav.tsx      # Client: fixed header, hover dropdowns, mobile menu, Reserve event
+            +-- AureliaFooter.tsx   # Server: brand, dead newsletter UI, explore links, NAP, SUUR credit
+            +-- BookingBar.tsx      # Client: 2-month range calendar + Adults/Children/Rooms steppers
+            +-- PageHero.tsx        # Server: 58vh subpage hero with Parallax
+            +-- Parallax.tsx        # Client: scroll listener + React state translate3d
+            +-- ParallaxImage.tsx   # Server: aspect-ratio wrapper around Parallax + <img>
 ```
 
 ### 3.2 Established Conventions
@@ -188,30 +208,30 @@ keva-hotel/
 
 ### 5.1 Coding, Environment & Error-Handling Standards
 - **Server & Client Components**: Default to Server Components for pages, layouts, and data fetching. Add `"use client"` only to interactive leaf components (`AureliaNav`, `BookingBar`, `Parallax`, interactive forms/modals), passing serializable props from the server.
-- **TypeScript**: Maintain `strict: true` (`@/*` → `./src/*`); no `any` in domain, API, or database layers. Validate all external/user inputs with Zod.
+- **TypeScript**: Maintain `strict: true` (`@/*` ? `./src/*`); no `any` in domain, API, or database layers. Validate all external/user inputs with Zod.
 - **Tailwind CSS v4**: Keep `@import "tailwindcss";` in `src/app/globals.css`. Define Keva palette and font tokens in a `@theme` block rather than repeating arbitrary hexes or inline font `style` objects.
-- **Code Organization**: Keep `src/app/**/page.tsx`, Route Handlers (`src/app/api/**`), and Server Actions thin—delegate business logic, DB queries, pricing, availability, payments, and email to `src/lib/`.
+- **Code Organization**: Keep `src/app/**/page.tsx`, Route Handlers (`src/app/api/**`), and Server Actions thin�delegate business logic, DB queries, pricing, availability, payments, and email to `src/lib/`.
 - **Environment Variables**: Never commit `.env` or `.env.local`; document all required keys in `.env.example`. Keep secrets (`DATABASE_URL`, payment keys, auth secrets) server-only without `NEXT_PUBLIC_` prefix, and validate required env vars at startup/access with Zod.
-- **Error Handling**: Add App Router boundaries (`not-found.tsx`, `error.tsx`, `global-error.tsx`). Return structured typed results (`{ ok: true, data } | { ok: false, error }`) from Server Actions and consistent HTTP status codes + sanitized JSON errors from Route Handlers—never expose raw stack traces or DB internals to clients.
+- **Error Handling**: Add App Router boundaries (`not-found.tsx`, `error.tsx`, `global-error.tsx`). Return structured typed results (`{ ok: true, data } | { ok: false, error }`) from Server Actions and consistent HTTP status codes + sanitized JSON errors from Route Handlers�never expose raw stack traces or DB internals to clients.
 - **Money**: Store all UGX amounts as **integers** (no floating-point arithmetic). Format for display via `Intl.NumberFormat("en-UG", { style: "currency", currency: "UGX", maximumFractionDigits: 0 })`.
 - **Dates & Timezone**: Represent stay check-in/check-out dates as calendar dates (`YYYY-MM-DD`, half-open interval `[checkIn, checkOut)`) anchored to Uganda local time (`Africa/Kampala`, UTC+3).
 
 ### 5.2 Security Considerations
 - **Authoritative Server Pricing**: Never trust totals, discounts, or room rates submitted by the client; always recompute totals server-side from database rates/offers.
 - **Double-Booking Prevention**: Check availability and create reservation holds inside an **atomic PostgreSQL transaction** (e.g., `SERIALIZABLE` or row-level locks on room inventory) with TTL expiration for unpaid Mobile Money/card holds.
-- **Payment Webhooks**: Verify gateway cryptographic signatures, enforce idempotency keys, and reconcile payment status transitions (`PENDING` → `PAID` / `FAILED`) server-side only.
+- **Payment Webhooks**: Verify gateway cryptographic signatures, enforce idempotency keys, and reconcile payment status transitions (`PENDING` ? `PAID` / `FAILED`) server-side only.
 - **Auth & RBAC**: Protect all `/admin` pages, Server Actions, and admin API routes at the data-access/handler layer (not only in `proxy.ts`). Use HTTP-only, `Secure`, `SameSite` session cookies.
-- **Public Endpoints**: Rate-limit and spam-protect `/contact` enquiries, newsletter (if kept), and booking creation. Use unguessable booking reference + verification token/email for `/bookings/[reference]` lookups—never expose guest PII via sequential IDs.
+- **Public Endpoints**: Rate-limit and spam-protect `/contact` enquiries, newsletter (if kept), and booking creation. Use unguessable booking reference + verification token/email for `/bookings/[reference]` lookups�never expose guest PII via sequential IDs.
 - **HTTP Headers**: Configure security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` / CSP) in `next.config.ts`.
 
 ### 5.3 Accessibility Expectations (WCAG 2.1 AA)
-- **Fix Verified Contrast Failures**: Current `#A8884F` text on `#FBF9F4` (`3.17:1`), `#F2ECE1` (`2.84:1`), and `#FFFFFF` (`3.33:1`), as well as `#1A1A1A/40–55` on ivory (`2.49–3.85:1`) and `#FBF9F4/40` on `#1A1A1A` (`3.67:1`), fail WCAG AA (`4.5:1` for normal text). Darken brass text on light surfaces and raise muted text opacity to compliant ratios while preserving the palette's visual tone.
+- **Fix Verified Contrast Failures**: Current `#A8884F` text on `#FBF9F4` (`3.17:1`), `#F2ECE1` (`2.84:1`), and `#FFFFFF` (`3.33:1`), as well as `#1A1A1A/40�55` on ivory (`2.49�3.85:1`) and `#FBF9F4/40` on `#1A1A1A` (`3.67:1`), fail WCAG AA (`4.5:1` for normal text). Darken brass text on light surfaces and raise muted text opacity to compliant ratios while preserving the palette's visual tone.
 - **Keyboard & ARIA**: Add a skip-to-content link in `layout.tsx`; make nav dropdowns keyboard-accessible (`onFocus`/click/Escape + `aria-expanded`); add `aria-label` to `<nav>` landmarks; add `role="dialog"`, `aria-expanded`, and Escape handling to `BookingBar` popovers; associate `<label>`/`aria-label` with all form inputs; replace generic `alt="Aurelia"` on gallery images with descriptive `alt` text.
 
 ### 5.4 Testing Practices
 - **Unit Tests (Vitest)**: UGX nightly pricing engine, seasonal/offer calculations, tax/fee rounding, date-interval overlap (`[checkIn, checkOut)`), and Zod schemas.
 - **Integration Tests**: Availability queries, atomic reservation transactions (concurrent booking race conditions), and payment webhook idempotency.
-- **E2E Tests (Playwright)**: Availability search → room selection → checkout (Mobile Money / Card / Cash at hotel) → booking confirmation; contact enquiry submission; admin login and inventory/rate updates.
+- **E2E Tests (Playwright)**: Availability search ? room selection ? checkout (Mobile Money / Card / Cash at hotel) ? booking confirmation; contact enquiry submission; admin login and inventory/rate updates.
 - **Quality Gate**: Fix `npm run lint` (ESLint v9) and require `tsc --noEmit`, lint, and test suites to pass before merging feature phases.
 
 ---
@@ -251,7 +271,7 @@ keva-hotel/
 
 - `ADMIN` is the sole administrator role with full eventual system access, including user/settings management.
 - `STAFF` may view operational booking and guest information, record check-ins/check-outs, and add operational booking notes. Staff must not alter booking details, room assignments or prices; access financial records; create or change financial records; issue refunds; change payment statuses; or manage users/settings.
-- Customer accounts and public registration are not provided. Booking and staff operational services/pages exist. Payment tables now exist as a database foundation, but no payment services, server actions, payment UI, refund handling, balance logic or gateway integration exists. Admin “Payments” navigation remains a placeholder.
+- Customer accounts and public registration are not provided. Booking and staff operational services/pages exist. Payment tables now exist as a database foundation, but no payment services, server actions, payment UI, refund handling, balance logic or gateway integration exists. Admin �Payments� navigation remains a placeholder.
 
 ### Authentication data and session behavior
 
@@ -264,7 +284,7 @@ keva-hotel/
 ### First administrator bootstrap
 
 1. Configure `.env` and start PostgreSQL. Apply the migrations with `npx prisma migrate deploy` (or `npx prisma migrate dev` in local development), then run `npx prisma generate`.
-2. Run `node scripts/bootstrap-admin.mjs` from an interactive terminal. It prompts for the administrator's real email and name, reads and confirms the password without echoing it, enforces a 12–128 character password, hashes it with Better Auth's password hasher, and creates the first `ADMIN` transactionally. The credential account uses `providerId = "credential"` and the user's ID as `accountId`. It refuses to create another administrator. No credentials are embedded or printed.
+2. Run `node scripts/bootstrap-admin.mjs` from an interactive terminal. It prompts for the administrator's real email and name, reads and confirms the password without echoing it, enforces a 12�128 character password, hashes it with Better Auth's password hasher, and creates the first `ADMIN` transactionally. The credential account uses `providerId = "credential"` and the user's ID as `accountId`. It refuses to create another administrator. No credentials are embedded or printed.
 3. Keep `BETTER_AUTH_SECRET` private and generate a unique value (for example `openssl rand -base64 32`). The bootstrap requires only `DATABASE_URL`; it does not require a default account or public signup.
 
 ### Environment and operational security

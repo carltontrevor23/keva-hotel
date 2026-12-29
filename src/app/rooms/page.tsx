@@ -8,7 +8,7 @@ const serif = { fontFamily: "var(--font-aurelia-serif)" } as const;
 export const metadata: Metadata = {
   title: "Rooms | Keva Hotel",
   description:
-    "Explore Keva Hotel's Standard and Deluxe self-contained rooms in Uganda.",
+    "Explore Standard and Deluxe room categories at Keva Hotel in Uganda.",
 };
 
 export const dynamic = "force-dynamic";
@@ -32,39 +32,35 @@ export default async function RoomsPage() {
           Rooms
         </h1>
         <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-[#1A1A1A]/75 md:text-lg">
-          Choose from two self-contained room categories. Contact the hotel to
+          Choose from two room categories. Contact the hotel to
           confirm dates and the applicable rate.
         </p>
       </section>
 
       <section
         aria-label="Room categories"
-        className="mx-auto grid max-w-[1280px] gap-8 px-6 py-16 md:px-10 md:py-24 lg:grid-cols-2"
+        className="mx-auto max-w-[1280px] px-6 py-14 md:px-10 md:py-20"
       >
+        <div className="mb-12 grid gap-4 sm:grid-cols-2">
+          <figure className="relative aspect-[3/4] overflow-hidden bg-[#F2ECE1]">
+            <Image src="/images/keva-bedside-1.webp" alt="Guest room with a made bed, wooden headboard, bedside table and round table" fill sizes="(max-width: 640px) 100vw, 50vw" className="object-cover" />
+          </figure>
+          <figure className="relative aspect-[3/4] overflow-hidden bg-[#F2ECE1]">
+            <Image src="/images/keva-coffee-table.webp" alt="Round table and chairs in a guest room, with a water bottle and small plant on the table" fill sizes="(max-width: 640px) 100vw, 50vw" className="object-cover" />
+          </figure>
+        </div>
+        <div className="mb-5 flex items-end justify-between gap-5">
+          <div>
+            <p className="mb-3 text-xs uppercase tracking-[0.2em] text-[#6E572E]">Room categories</p>
+            <h2 className="text-3xl font-light md:text-4xl" style={serif}>Find the right room</h2>
+          </div>
+        </div>
+        <div className="grid gap-8 lg:grid-cols-2">
         {catalogue.categories.map((category) => (
           <article
             key={category.slug}
             className="overflow-hidden border border-[#E7E1D6] bg-[#FBF9F4]"
           >
-            {category.imageUrl ? (
-              <div className="relative aspect-[3/2]">
-                <Image
-                  src={category.imageUrl}
-                  alt={`${category.name} room at Keva Hotel`}
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-cover"
-                />
-              </div>
-            ) : (
-              <div
-                aria-hidden="true"
-                className="flex aspect-[3/2] items-center justify-center bg-[#F2ECE1] text-sm uppercase tracking-[0.18em] text-[#5B554B]"
-              >
-                Keva Hotel · {category.name}
-              </div>
-            )}
-
             <div className="p-6 md:p-9">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -76,7 +72,7 @@ export default async function RoomsPage() {
                   </h2>
                 </div>
                 <p className="text-right text-sm leading-6 text-[#4E4A43]">
-                  Reported nightly range
+                  Indicative nightly range
                   <br />
                   <span className="font-medium text-[#1A1A1A]">
                     {ugx.format(category.minimumNightlyRateUgx)}–
@@ -86,40 +82,13 @@ export default async function RoomsPage() {
               </div>
 
               <p className="mt-5 leading-relaxed text-[#1A1A1A]/75">
-                {category.description ||
-                  "Fully self-contained accommodation. Contact the hotel for room details."}
+                {category.slug === "standard"
+                  ? "Self-contained, with a television, air conditioning, shower, toilet and wardrobe."
+                  : "More spacious than Standard, self-contained, with a television, air conditioning, shower, toilet and wardrobe."}
               </p>
-
-              <dl className="mt-6 grid grid-cols-2 gap-4 border-y border-[#E7E1D6] py-5 text-sm">
-                <div>
-                  <dt className="text-[#5B554B]">Bed size</dt>
-                  <dd className="mt-1 font-medium">{category.bedConfiguration}</dd>
-                </div>
-                <div>
-                  <dt className="text-[#5B554B]">Room size</dt>
-                  <dd className="mt-1 font-medium">
-                    {category.isLarger ? "Larger room" : "Standard room"}
-                  </dd>
-                </div>
-              </dl>
-
-              {category.amenities.length > 0 ? (
-                <ul className="mt-5 flex flex-wrap gap-2" aria-label="Configured facilities">
-                  {category.amenities.map((amenity) => (
-                    <li
-                      key={amenity}
-                      className="border border-[#E7E1D6] px-3 py-2 text-xs text-[#4E4A43]"
-                    >
-                      {amenity}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-5 text-sm leading-relaxed text-[#5B554B]">
-                  TV, air conditioning, shower, toilet and wardrobe are reported
-                  at the hotel. Availability by room category is not confirmed.
-                </p>
-              )}
+              <p className="mt-3 leading-relaxed text-[#1A1A1A]/75">
+                Accommodates up to two guests per room.
+              </p>
 
               <p className="mt-5 text-xs leading-relaxed text-[#5B554B]">
                 The range is indicative; it is not a selectable rate. Confirm the
@@ -134,6 +103,7 @@ export default async function RoomsPage() {
             </div>
           </article>
         ))}
+        </div>
       </section>
 
       {!catalogue.databaseCatalogueAvailable && (
@@ -144,13 +114,6 @@ export default async function RoomsPage() {
         </p>
       )}
 
-      <section className="bg-[#F2ECE1] px-6 py-12 text-center md:px-10">
-        <p className="mx-auto max-w-3xl text-sm leading-relaxed text-[#4E4A43]">
-          Reported facilities include television, air conditioning, shower,
-          toilet and wardrobe. Keva has not confirmed which facilities are
-          available in each category.
-        </p>
-      </section>
     </main>
   );
 }

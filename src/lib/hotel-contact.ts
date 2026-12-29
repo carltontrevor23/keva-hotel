@@ -1,12 +1,12 @@
-/** Set a value only after Keva Hotel supplies and approves it. Empty values stay hidden publicly. */
+/** Confirmed public contact details supplied by Keva Hotel. */
 export const hotelContact = {
-  phoneDisplay: "",
-  phoneE164: "",
+  phoneDisplay: "+256-763-666-663",
+  phoneE164: "+256763666663",
   whatsappDisplay: "",
   whatsappE164Digits: "",
-  email: "",
+  email: "kevahotel@gmail.com",
   physicalAddress: "",
   googleMapsUrl: "",
-  instagramUrl: "",
-  tiktokUrl: "",
+  instagramUrl: "https://www.instagram.com/kevahotel",
+  tiktokUrl: "https://www.tiktok.com/@keva.hotel",
 } as const;

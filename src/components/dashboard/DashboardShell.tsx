@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import LogoutButton from "@/components/auth/LogoutButton";
@@ -31,7 +32,7 @@ const navigationByRole: Record<DashboardRole, NavigationItem[]> = {
     { label: "Conference Facilities" },
     { label: "Offers" },
     { label: "Staff & Users" },
-    { label: "Payments" },
+    { label: "Payments", href: "/admin/payments" },
     { label: "Settings" },
   ],
   STAFF: [
@@ -124,13 +125,7 @@ function NavigationItems({
 function DashboardBrand({ role }: { role: DashboardRole }) {
   return (
     <div className="flex items-center gap-3">
-      <span
-        aria-hidden="true"
-        className="flex h-10 w-10 items-center justify-center border border-[#A8884F] text-lg text-[#6E572E]"
-        style={{ fontFamily: "var(--font-aurelia-serif)" }}
-      >
-        K
-      </span>
+      <Image src="/images/keva-logo.jpeg" alt="" width={80} height={80} className="h-12 w-12 shrink-0 object-contain" />
       <span className="min-w-0">
         <span
           className="block text-lg leading-tight tracking-[0.12em] text-[#1A1A1A]"
