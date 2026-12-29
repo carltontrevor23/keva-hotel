@@ -17,6 +17,10 @@ jobs:
     name: Lint, Typecheck & Build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://ci:ci@127.0.0.1:5432/keva_hotel' }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET || 'ci-build-only-secret-at-least-32-characters' }}
+      BETTER_AUTH_URL: ${{ vars.BETTER_AUTH_URL || 'https://localhost:3000' }}
 
     steps:
       - name: Checkout repository
