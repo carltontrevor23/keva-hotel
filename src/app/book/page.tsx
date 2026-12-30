@@ -29,7 +29,7 @@ export default async function BookPage({
 
   return (
     <main className="min-h-[70vh] bg-[#FBF9F4]">
-      <section className="bg-[#F2ECE1] px-6 py-16 text-center md:px-10 md:py-20">
+      <section className="bg-[#F2ECE1] px-6 pt-28 pb-16 text-center md:px-10 md:pt-32 md:pb-20">
         <p className="mb-4 text-xs uppercase tracking-[0.24em] text-[#6E572E]">
           Stay at Keva
         </p>

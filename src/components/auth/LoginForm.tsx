@@ -53,7 +53,7 @@ export default function LoginForm() {
           autoComplete="username"
           maxLength={254}
           required
-          className="w-full border border-[#E7E1D6] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#1A1A1A]"
+          className="w-full border border-[#E7E1D6] bg-white px-4 py-3 text-base transition focus:border-[#1A1A1A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6E572E] sm:text-sm"
         />
       </div>
 
@@ -71,7 +71,7 @@ export default function LoginForm() {
           autoComplete="current-password"
           maxLength={128}
           required
-          className="w-full border border-[#E7E1D6] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#1A1A1A]"
+          className="w-full border border-[#E7E1D6] bg-white px-4 py-3 text-base transition focus:border-[#1A1A1A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6E572E] sm:text-sm"
         />
       </div>
 
