@@ -41,6 +41,9 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Build production bundle
-        run: npm run build
+        run: |
+          export BETTER_AUTH_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")"
+          export BETTER_AUTH_URL="https://ci.example.invalid"
+          npm run build
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
