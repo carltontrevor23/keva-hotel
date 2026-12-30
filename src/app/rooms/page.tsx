@@ -24,7 +24,7 @@ export default async function RoomsPage() {
 
   return (
     <main>
-      <section className="bg-[#F2ECE1] px-6 py-20 text-center md:px-10 md:py-28">
+      <section className="bg-[#F2ECE1] px-6 pt-28 pb-20 text-center md:px-10 md:py-28">
         <p className="mb-5 text-xs uppercase tracking-[0.24em] text-[#6E572E]">
           Stay at Keva
         </p>

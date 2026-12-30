@@ -108,7 +108,11 @@ export default async function AdminBookingsPage({
       </div>
 
       {result.bookings.length > 0 ? (
-        <div className="overflow-x-auto border border-[#E7E1D6] bg-white">
+        <>
+          <p className="mb-2 text-xs text-[#5B554B] lg:hidden">
+            Swipe horizontally to view all columns.
+          </p>
+          <div className="overflow-x-auto border border-[#E7E1D6] bg-white">
           <table className="w-full min-w-[850px] border-collapse text-left text-sm">
             <thead className="bg-[#F2ECE1] text-xs uppercase tracking-[0.1em] text-[#4E4A43]">
               <tr>
@@ -148,6 +152,7 @@ export default async function AdminBookingsPage({
             </tbody>
           </table>
         </div>
+        </>
       ) : (
         <div className="border border-[#E7E1D6] bg-white p-8 text-sm text-[#5B554B]">
           No booking requests match these filters.

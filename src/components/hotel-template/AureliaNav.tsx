@@ -26,7 +26,7 @@ export default function AureliaNav() {
         <div className="flex items-center gap-4">
           <a href={`tel:${hotelContact.phoneE164}`} className="hidden min-h-11 items-center text-xs tracking-wide text-[#1A1A1A] hover:text-[#6E572E] md:inline-flex">{hotelContact.phoneDisplay}</a>
           <Link href="/book" className="hidden border border-[#1A1A1A] px-5 py-3 text-xs uppercase tracking-[0.16em] text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-white sm:inline-flex">Request dates</Link>
-          <button type="button" onClick={() => setMobileOpen((open) => !open)} className="text-[#1A1A1A] lg:hidden" aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-expanded={mobileOpen}>
+          <button type="button" onClick={() => setMobileOpen((open) => !open)} className="inline-flex h-11 w-11 items-center justify-center text-[#1A1A1A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6E572E] lg:hidden" aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-expanded={mobileOpen}>
             <span className="block space-y-1.5"><span className="block h-px w-6 bg-current" /><span className="block h-px w-6 bg-current" /><span className="block h-px w-6 bg-current" /></span>
           </button>
         </div>

@@ -203,7 +203,13 @@ export default function BookRequestForm({
 
           <button
             type="button"
-            onClick={() => setReviewing(true)}
+            onClick={(event) => {
+              const form = event.currentTarget.form;
+              if (form && !form.reportValidity()) {
+                return;
+              }
+              setReviewing(true);
+            }}
             className="min-h-12 border border-[#1A1A1A] px-7 text-xs uppercase tracking-[0.16em] transition-colors hover:bg-[#1A1A1A] hover:text-[#FBF9F4]"
           >
             Review request
